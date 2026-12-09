@@ -5,6 +5,7 @@ import { classify, type Classified } from "./classify.ts";
 import { haversineM, M_PER_MILE, type LatLon } from "./geo.ts";
 import type { OsmElement } from "./overpass.ts";
 import { SegmentIndex, type Route } from "./route.ts";
+import type { PoiExtra } from "./overrides.ts";
 import type { Category, Poi, RouteData } from "./schema.ts";
 
 export const DEDUPE_RADIUS_M = 50;
@@ -85,7 +86,14 @@ export function dedupe(cands: Candidate[]): { kept: Candidate[]; merged: number 
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
-export function buildRouteData(input: BuildInput): { data: RouteData; report: BuildReport } {
+export interface BuildResult {
+  data: RouteData;
+  report: BuildReport;
+  /** Contact details for the checklist, keyed by POI id without pass suffix. */
+  extras: Map<string, PoiExtra>;
+}
+
+export function buildRouteData(input: BuildInput): BuildResult {
   const { route, elements, corridorM, tzLookup, checkHours } = input;
 
   const candidates: Candidate[] = [];
@@ -120,6 +128,7 @@ export function buildRouteData(input: BuildInput): { data: RouteData; report: Bu
   };
 
   const pois: Poi[] = [];
+  const extras = new Map<string, PoiExtra>();
   for (const c of kept) {
     const passes = index.snap(c.pos, corridorM, PASS_GAP_M);
     if (passes.length === 0) {
@@ -133,8 +142,15 @@ export function buildRouteData(input: BuildInput): { data: RouteData; report: Bu
     const tz = tzLookup(c.pos.lat, c.pos.lon);
     const hoursError = hours ? checkHours(hours) : null;
 
+    const base = `osm:${c.osmKey}${c.multi ? `#${cls.category}` : ""}`;
+    extras.set(base, {
+      town: tags["addr:city"] ?? tags["addr:place"] ?? null,
+      phone: tags.phone ?? tags["contact:phone"] ?? null,
+      website: tags.website ?? tags["contact:website"] ?? null,
+    });
+
     passes.forEach((pass, k) => {
-      const id = `osm:${c.osmKey}${c.multi ? `#${cls.category}` : ""}${k > 0 ? `#p${k + 1}` : ""}`;
+      const id = `${base}${k > 0 ? `#p${k + 1}` : ""}`;
       const routeMile = Math.round((pass.alongM / M_PER_MILE) * 100) / 100;
       pois.push({
         id,
@@ -169,5 +185,6 @@ export function buildRouteData(input: BuildInput): { data: RouteData; report: Bu
       pois,
     },
     report,
+    extras,
   };
 }

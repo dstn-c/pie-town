@@ -3,16 +3,21 @@
 //   npm run prep -- --gpx route.gpx --route-id tour-divide-2027 [--corridor 1000]
 //                   [--out out/tour-divide-2027.json] [--version N]
 //                   [--overpass-url URL] [--cache-dir .cache/overpass] [--offline]
+//                   [--community sheet.csv ...] [--overrides calls.csv] [--checklist file.csv]
 
-import { readFile, writeFile, mkdir } from "node:fs/promises";
-import { dirname, join } from "node:path";
+import { copyFile, readFile, writeFile, mkdir } from "node:fs/promises";
+import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildRouteData, type BuildReport } from "./build.ts";
+import { importCommunity, type CommunityReport } from "./community.ts";
+import { readTable, toCsv } from "./csv.ts";
+import { applyOverrides, baseId, CHECKLIST_COLUMNS, makeChecklist, type OverrideReport } from "./overrides.ts";
+import type { Poi } from "./schema.ts";
 import { loadHoursChecker, loadTzLookup } from "./deps.ts";
 import { M_PER_MILE } from "./geo.ts";
 import { parseGpx } from "./gpx.ts";
 import { DEFAULT_OVERPASS_URL, fetchPois } from "./overpass.ts";
-import { buildRoute, overpassChunks } from "./route.ts";
+import { buildRoute, overpassChunks, SegmentIndex } from "./route.ts";
 
 const SIMPLIFY_TOLERANCE_M = 100;
 const CHUNK_M = 50_000;
@@ -27,6 +32,11 @@ const USAGE = `Usage: npm run prep -- --gpx <file> --route-id <id> [options]
   --overpass-url <url>  Overpass endpoint (default ${DEFAULT_OVERPASS_URL})
   --cache-dir <dir>     Overpass response cache (default .cache/overpass)
   --offline             Use cached Overpass responses only
+  --community <file>    Community resupply sheet (CSV); repeatable
+  --overrides <file>    Your edits: a filled-in checklist CSV
+  --checklist <file>    Phone-call checklist to write (default out/<route-id>.calls.csv)
+
+Hours priority: --overrides > --community > OSM.
 `;
 
 async function previousVersion(path: string): Promise<number | null> {
@@ -38,18 +48,37 @@ async function previousVersion(path: string): Promise<number | null> {
   }
 }
 
-function formatReport(r: BuildReport, outPath: string): string {
+function formatReport(
+  r: BuildReport,
+  community: CommunityReport[],
+  overrides: OverrideReport | null,
+  pois: Poi[],
+  outPath: string,
+  checklistPath: string,
+): string {
+  const count = (c: string) => pois.filter((p) => p.category === c).length;
   const lines = [
     `Wrote ${outPath}`,
     `OSM elements: ${r.elements}, candidates: ${r.candidates}, merged duplicates: ${r.merged}, outside corridor: ${r.outsideCorridor}`,
-    `POIs: food ${r.byCategory.food}, water ${r.byCategory.water}, lodging ${r.byCategory.lodging}, bike ${r.byCategory.bike}`,
   ];
-  if (r.missingHours.length) {
-    lines.push(`\nMissing hours (${r.missingHours.length}), candidates for a phone call:`);
-    for (const m of r.missingHours) lines.push(`  mi ${m.routeMile.toFixed(1).padStart(7)}  ${m.name}  (${m.id})`);
+  for (const c of community) {
+    lines.push(`Community sheet: ${c.rows} rows, ${c.matched} matched, ${c.added} added`);
+    if (c.offRoute.length) lines.push(`  more than 5 km off route, skipped: ${c.offRoute.join(", ")}`);
+    if (c.noLocation.length) lines.push(`  no lat/lon or mile, skipped: ${c.noLocation.join(", ")}`);
+    for (const u of c.unparsedHours) lines.push(`  hours not in OSM syntax, kept as a note: ${u.name}: "${u.hours}"`);
   }
+  if (overrides) {
+    lines.push(`Overrides: ${overrides.applied} applied, ${overrides.closed.length} marked closed (removed)`);
+    for (const id of overrides.unknownIds) lines.push(`  not found in this run (kept in the checklist): ${id}`);
+    for (const e of overrides.errors) lines.push(`  ${e.id}: ${e.error}`);
+  }
+  lines.push(`POIs: food ${count("food")}, water ${count("water")}, lodging ${count("lodging")}, bike ${count("bike")}`);
+  const missing = new Set(
+    pois.filter((p) => !p.hours && p.category !== "water").map((p) => baseId(p.id)),
+  ).size;
+  lines.push(`Missing hours: ${missing} (food, lodging, bike). Phone-call checklist: ${checklistPath}`);
   if (r.invalidHours.length) {
-    lines.push(`\nUnparseable opening_hours (${r.invalidHours.length}):`);
+    lines.push(`\nUnparseable OSM opening_hours (${r.invalidHours.length}), kept as is; fix in the checklist:`);
     for (const m of r.invalidHours) lines.push(`  ${m.name} (${m.id}): "${m.hours}" — ${m.error}`);
   }
   return lines.join("\n");
@@ -66,6 +95,9 @@ async function main(): Promise<void> {
       "overpass-url": { type: "string", default: DEFAULT_OVERPASS_URL },
       "cache-dir": { type: "string", default: join(".cache", "overpass") },
       offline: { type: "boolean", default: false },
+      community: { type: "string", multiple: true, default: [] },
+      overrides: { type: "string" },
+      checklist: { type: "string" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -79,6 +111,7 @@ async function main(): Promise<void> {
   const corridorM = Number(values.corridor);
   if (!(corridorM > 0)) throw new Error("--corridor must be a positive number of metres");
   const outPath = values.out ?? join("out", `${routeId}.json`);
+  const checklistPath = values.checklist ?? join(dirname(outPath), `${routeId}.calls.csv`);
 
   let version: number;
   if (values.version !== undefined) {
@@ -109,7 +142,7 @@ async function main(): Promise<void> {
     },
   );
 
-  const { data, report } = buildRouteData({
+  const { data, report, extras } = buildRouteData({
     route,
     elements,
     routeId,
@@ -120,9 +153,36 @@ async function main(): Promise<void> {
     checkHours,
   });
 
+  const index = new SegmentIndex(route);
+  const communityReports: CommunityReport[] = [];
+  for (const file of values.community) {
+    const rows = readTable(await readFile(file, "utf8"));
+    communityReports.push(importCommunity(data.pois, extras, route, index, rows, { tzLookup, checkHours }));
+  }
+
+  const overrideRows = values.overrides ? readTable(await readFile(values.overrides, "utf8")) : [];
+  const { closedIds, report: overrideReport } = applyOverrides(data.pois, overrideRows, checkHours);
+
+  // The checklist includes closed POIs (so the "closed" edit survives the
+  // next round trip); the route JSON does not.
+  const checklist = toCsv(
+    [...CHECKLIST_COLUMNS],
+    makeChecklist(data.pois, extras, overrideRows, new Set(report.invalidHours.map((h) => h.hours))),
+  );
+  data.pois = data.pois.filter((p) => !closedIds.has(baseId(p.id)));
+  // Only warn about bad OSM hours that are still in the output (not closed or replaced).
+  report.invalidHours = report.invalidHours.filter((h) => data.pois.some((p) => p.id === h.id && p.hours === h.hours));
+
   await mkdir(dirname(outPath), { recursive: true });
   await writeFile(outPath, JSON.stringify(data, null, 2) + "\n");
-  console.log(formatReport(report, outPath));
+  await mkdir(dirname(checklistPath), { recursive: true });
+  if (values.overrides && resolve(values.overrides) === resolve(checklistPath)) {
+    await copyFile(checklistPath, `${checklistPath}.bak`);
+  }
+  await writeFile(checklistPath, checklist);
+  console.log(
+    formatReport(report, communityReports, values.overrides ? overrideReport : null, data.pois, outPath, checklistPath),
+  );
 }
 
 main().catch((e) => {

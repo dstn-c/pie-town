@@ -66,11 +66,11 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ### 3.3 Hours
 - [~] Parse OSM `opening_hours` (use an open-source parser) — validation via `opening_hours.js` wired in; not yet run against the real library
 - [x] Flag POIs with missing hours
-- [ ] Manual editing UI for hours (incl. seasonal hours for race dates)
-- [ ] Notes field (cash only, closed Mondays, permanently closed, etc.)
-- [ ] Source + verified date per POI (`osm`, `phone_call`, `rider_report`, `community_sheet`)
-- [ ] Import from community resupply spreadsheets (CSV)
-- [ ] Phone-verification checklist export (list of POIs to call pre-race)
+- [~] Manual editing UI for hours (incl. seasonal hours for race dates) — v0: edit the checklist CSV and pass it back with `--overrides` (OSM syntax covers seasonal hours); a real UI later
+- [x] Notes field (cash only, closed Mondays, permanently closed, etc.)
+- [x] Source + verified date per POI (`osm`, `phone_call`, `rider_report`, `community_sheet`)
+- [x] Import from community resupply spreadsheets (CSV)
+- [x] Phone-verification checklist export (list of POIs to call pre-race)
 
 ### 3.4 Export
 - [x] Route data JSON (schema below)
@@ -213,6 +213,10 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | Snapping uses the full-resolution track: `routeMile` = cumulative distance at the nearest point, `detourM` = straight-line POI ↔ snap point | Simple v0; road-network detour later. A POI passed twice (out-and-back) gets one entry per pass if the closest approaches are > 5 mi apart along the route; the extra entries get id suffix `#p2`, `#p3`… |
 | 2026-12-08 | Dedupe: same category within 50 m and matching normalized name → merge, preferring the element that has `opening_hours` | Catches node + building-way duplicates |
 | 2026-12-08 | Output follows §6 exactly; `id` = `osm:<type>/<id>` (plus `#<category>` when one OSM element yields several categories, e.g. a campground with water); `hoursSource` = `osm` when tagged, else `null`; `version` = given by `--version` or previous file's version + 1 | Any schema additions go through this log first |
+| 2026-12-08 | v0 hours editing: the phone-call checklist CSV (`out/<route-id>.calls.csv`) is also the overrides file (`--overrides`). Blank = no change; edits are keyed by id without the pass suffix; the next checklist is pre-filled with all edits; `closed=yes` removes the POI from the JSON but keeps it on the checklist | One file to call from and edit in Excel/Sheets; nothing gets lost between rounds |
+| 2026-12-08 | Hours priority: overrides (default source `phone_call`) > community sheet (`community_sheet`) > OSM | Matches §5.5 weighting |
+| 2026-12-08 | Community sheets: loose column names; match = same category + name match within 2 km (or ±2 mi); unmatched rows become `sheet:<slug>` POIs (≤ 5 km from route, or placed at their mile); hours not in OSM syntax go to notes and the report, never into `hours` | The Karoo can only evaluate OSM syntax |
+| 2026-12-08 | Out-and-back pass detection uses only route within 1 km of the closest approach | A wide search radius (e.g. 5 km for sheet stores) would otherwise merge both passes |
 
 ---
 

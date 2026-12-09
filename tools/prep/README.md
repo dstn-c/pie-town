@@ -25,6 +25,47 @@ order: your phone-call list) and any `opening_hours` values that don't parse.
 | `--overpass-url <url>` | overpass-api.de | Use a mirror if the main instance is busy |
 | `--cache-dir <dir>` | `.cache/overpass` | Responses are cached by query; rerunning is free |
 | `--offline` | | Cached responses only |
+| `--community <file>` | | Community resupply sheet (CSV); repeatable |
+| `--overrides <file>` | | Your edits: a filled-in checklist CSV |
+| `--checklist <file>` | `out/<route-id>.calls.csv` | Phone-call checklist to write |
+
+## Hours: phone calls, edits and community sheets
+
+Every run writes a **phone-call checklist**, `out/<route-id>.calls.csv`. It
+opens in Excel or Google Sheets and lists every food, lodging and bike POI in
+route order, with town, phone, website, current hours and a status (`no
+hours`, `hours unparseable`, `unverified (osm)`, `verified 2026-05-01`).
+
+The checklist is also the edit file. Fill in the last five columns, leave the
+rest alone, and pass it back:
+
+| Column | Meaning |
+|---|---|
+| `hours` | New hours in OSM syntax, e.g. `Mo-Sa 07:00-21:00; Su 09:00-17:00`, or seasonal: `Jun-Sep Mo-Su 07:00-21:00` |
+| `hoursVerifiedAt` | `YYYY-MM-DD` |
+| `hoursSource` | Default `phone_call` when hours or a date is given; or `rider_report`, `community_sheet`, `osm` |
+| `notes` | Replaces the notes, e.g. `Cash only; closed Mondays` |
+| `closed` | `yes` = permanently closed: removed from the route JSON |
+
+```sh
+npm run prep -- --gpx route.gpx --route-id tour-divide-2027 --overrides out/tour-divide-2027.calls.csv
+```
+
+Blank cells mean "no change". The new checklist carries all your edits forward
+(including closed POIs, and edits for POIs that disappeared from OSM), so you
+can keep editing the latest one. When `--overrides` and `--checklist` are the
+same file, the old one is saved as `.bak` first. Edits apply to every pass of
+an out-and-back. Hours that don't parse are reported and not applied.
+
+**Community sheets** (`--community sheet.csv`): column names are matched
+loosely (`Store`/`Name`, `Lat`/`Lon`, `Mile`, `Hours`, `Last Verified`,
+`Notes`, `Type`, `Phone`, `Town`). A row updates an OSM POI of the same
+category with a matching name within 2 km (or ±2 route miles); otherwise it
+becomes a new `sheet:<name>` POI, if it is within 5 km of the route or has a
+mile. Sheet hours that aren't OSM syntax ("7am-9pm daily") go into the notes
+and are reported, so you can convert them in the checklist.
+
+Hours priority: `--overrides` > `--community` > OSM.
 
 ## How it works
 

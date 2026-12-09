@@ -3,7 +3,8 @@
   "generator": "hand-written fixture for mini.gpx (not a recorded response)",
   "elements": [
     { "type": "node", "id": 1, "lat": 45.05, "lon": -110.003,
-      "tags": { "shop": "convenience", "name": "Mercantile", "opening_hours": "Mo-Su 08:00-20:00" } },
+      "tags": { "shop": "convenience", "name": "Mercantile", "opening_hours": "Mo-Su 08:00-20:00",
+                "phone": "+1 307 555 0100", "addr:city": "Atlantic City" } },
     { "type": "way", "id": 2, "center": { "lat": 45.0502, "lon": -110.0032 },
       "tags": { "shop": "convenience", "name": "Mercantile", "building": "retail" } },
     { "type": "node", "id": 3, "lat": 45.1005, "lon": -109.96,

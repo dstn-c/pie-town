@@ -61,6 +61,25 @@ export function overpassChunks(route: Route, toleranceM: number, maxChunkM: numb
   return chunks;
 }
 
+/** The point on the route at `alongM` metres from the start (clamped). */
+export function pointAtAlong(route: Route, alongM: number): LatLon {
+  const { points, cumDistM } = route;
+  if (alongM <= 0) return { lat: points[0].lat, lon: points[0].lon };
+  if (alongM >= route.lengthM) return { lat: points.at(-1)!.lat, lon: points.at(-1)!.lon };
+  let lo = 0;
+  let hi = cumDistM.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (cumDistM[mid] <= alongM) lo = mid;
+    else hi = mid;
+  }
+  const t = (alongM - cumDistM[lo]) / (cumDistM[hi] - cumDistM[lo]);
+  return {
+    lat: points[lo].lat + t * (points[hi].lat - points[lo].lat),
+    lon: points[lo].lon + t * (points[hi].lon - points[lo].lon),
+  };
+}
+
 // ---------------------------------------------------------------------------
 // Snapping
 
@@ -114,9 +133,11 @@ export class SegmentIndex {
    * closest approach, sorted by along-route distance. A pass is a run of
    * consecutive in-corridor segments; runs whose closest approaches are
    * within `passGapM` along the route (e.g. a switchback that briefly leaves
-   * the corridor) merge into one pass.
+   * the corridor) merge into one pass. Runs are formed within `bandM` of the
+   * closest approach (capped at `radiusM`), so a wide search radius doesn't
+   * merge an out-and-back into one pass.
    */
-  snap(p: LatLon, radiusM: number, passGapM: number): Array<{ alongM: number; distM: number }> {
+  snap(p: LatLon, radiusM: number, passGapM: number, bandM = 1000): Array<{ alongM: number; distM: number }> {
     const { points, cumDistM } = this.route;
     const hits: Array<{ seg: number; alongM: number; distM: number }> = [];
     for (const s of this.candidates(p, radiusM)) {
@@ -125,12 +146,15 @@ export class SegmentIndex {
         hits.push({ seg: s, alongM: cumDistM[s] + t * (cumDistM[s + 1] - cumDistM[s]), distM });
       }
     }
-    hits.sort((a, b) => a.seg - b.seg);
+    if (hits.length === 0) return [];
+    const minDist = Math.min(...hits.map((h) => h.distM));
+    const limit = Math.min(radiusM, minDist + bandM);
+    const inBand = hits.filter((h) => h.distM <= limit).sort((a, b) => a.seg - b.seg);
 
     // Runs of consecutive segments → closest approach of each run.
     const runs: Array<{ alongM: number; distM: number }> = [];
     let prevSeg = -2;
-    for (const h of hits) {
+    for (const h of inBand) {
       const best = runs[runs.length - 1];
       if (h.seg !== prevSeg + 1) runs.push({ alongM: h.alongM, distM: h.distM });
       else if (h.distM < best.distM) runs[runs.length - 1] = { alongM: h.alongM, distM: h.distM };
