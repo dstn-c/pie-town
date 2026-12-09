@@ -82,7 +82,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ## 4. Karoo extension
 
 ### 4.1 Platform / SDK
-- [~] Project setup on karoo-ext (reuse Effort Fields setup)
+- [x] Project setup on karoo-ext (reuse Effort Fields setup)
 - [~] Subscribe to `OnNavigationState` → loaded route + elevation polyline
   - [~] Handle known quirk: state delivered on subscribe, not pushed when nav starts later (karoo-ext issue #81)
 - [ ] Get distance-along-route / distance-to-destination
@@ -210,6 +210,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | Karoo project layout: `karoo/` is one Gradle project, `:core` (pure Kotlin, PR #17) + `:app` (extension `dev.pietown`, id `pietown`). Build setup and plugin versions copied from Effort Fields (AGP 8.13.2, Kotlin 2.0.0, karoo-ext 1.1.9 from GitHub Packages, Glance for the field). minSdk 26 for `java.time` | Known to build on the dev PC; one project to open in Android Studio |
 | 2026-12-09 | Route file parsing lives in `:core` with a small built-in JSON reader (no org.json / kotlinx.serialization), so it is tested on the JVM against real prep output. Tour Divide file (773 KB, 1,262 POIs): 255 ms parse on a PC, ~10 ms to evaluate every POI ahead | Testable without a device; no extra dependencies |
 | 2026-12-09 | v0 on-device delivery for development: `adb push` to `/sdcard/Android/data/dev.pietown/files/route.json`; the extension reloads when the file's mtime changes. Position = `routeDistance − DISTANCE_TO_DESTINATION` while that stream has a value; off route the position is held and no pace samples are taken. Pace elevation = Karoo cumulative `ELEVATION_GAIN`. While no route is known, `OnNavigationState` is re-subscribed every 15 s (karoo-ext #81) | Simplest path to a field test; Wi-Fi download (PR #18) comes next |
+| 2026-12-09 | First install on a Karoo 3 (k24): `:app` built in Android Studio with no code changes; route file pushed with adb and loaded (1,262 POIs, hours window Jun 11 – Jul 26). Android Studio must open `karoo/` (not `karoo/app`) and needs a Gradle JDK of 17–23 (Gradle 8.13 rejects JDK 25) | Recorded so the next setup is quick; on-route field test still to do |
 
 ---
 

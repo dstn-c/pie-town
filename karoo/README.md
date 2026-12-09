@@ -1,6 +1,7 @@
 # Pie Town on the Karoo (`karoo/`)
 
-Open **this folder** in Android Studio (File → Open → `karoo`).
+Open **this folder** in Android Studio (File → Open → `karoo`), not `karoo/app`. If it
+warns about the Gradle JVM, pick a JDK 17–23 (Gradle 8.13 doesn't run on JDK 25).
 
 | Module | What |
 |--------|------|
@@ -27,6 +28,9 @@ gpr.key=ghp_token_with_read_packages
    ```
    adb push tour-divide-2027.json /sdcard/Android/data/dev.pietown/files/route.json
    ```
+
+   On Windows, adb is usually not on PATH; in PowerShell:
+   `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" push …`
 
    Or use Android Studio's Device Explorer and drop it into that folder as `route.json`.
 3. Open **Pie Town** from the Karoo's app list and tap **Reload**: it shows the route, POI
