@@ -192,7 +192,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ## 7. Open questions / decisions
 
 - [ ] Project name
-- [ ] Prep tool: CLI script first, or web app from the start?
+- [x] Prep tool: CLI script first, or web app from the start? → CLI first (see Decisions log)
 - [ ] How does extension receive route JSON in v0 (sideload file vs. URL download)?
 - [ ] Route matching: require using our GPX, or match any loaded route geometrically?
 - [ ] Pace model: simple rolling average vs. something smarter (fatigue, night riding)
@@ -207,6 +207,12 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | Offline-first, phased v0 → v1 → v2 | Start Karoo-only |
 | 2026-12-08 | OSM/Overpass as base POI source | Google Places caching/ToS unsuitable for offline |
 | 2026-12-08 | Cloudflare Workers + D1 for backend | Scale to zero; avoid Supabase free-tier pausing |
+| 2026-12-08 | Prep tool is a CLI first, in TypeScript on Node 22, at `tools/prep/` | Same language as the v2 Worker backend, so schema types and hours logic can be shared; uses `opening_hours.js`, the reference OSM hours parser; runs on Windows; can grow into a web app on Cloudflare Pages |
+| 2026-12-08 | Prep libraries: `@tmcw/togeojson` + `@xmldom/xmldom` (GPX), `@turf/*` (length, simplify, nearest-point-on-line), `opening_hours` (hours validation), `@photostructure/tz-lookup` (offline per-POI tz), `vitest` (tests) | Small and maintained; nothing needs a network except the Overpass call |
+| 2026-12-08 | Overpass: query a simplified route as `around` polylines in ~50 km chunks, run sequentially with backoff, and cache responses on disk by query hash | One long-route query times out; the cache makes reruns offline and polite to the public instance; fixtures make tests offline |
+| 2026-12-08 | Snapping uses the full-resolution track: `routeMile` = cumulative distance at the nearest point, `detourM` = straight-line POI ↔ snap point | Simple v0; road-network detour later. A POI passed twice (out-and-back) gets one entry per pass, if the passes are > 5 mi apart along the route |
+| 2026-12-08 | Dedupe: same category within 50 m and matching normalized name → merge, preferring the element that has `opening_hours` | Catches node + building-way duplicates |
+| 2026-12-08 | Output follows §6 exactly; `id` = `osm:<type>/<id>`; `hoursSource` = `osm` when tagged, else `null`; `version` = given by `--version` or previous file's version + 1 | Any schema additions go through this log first |
 
 ---
 
