@@ -23,7 +23,7 @@
 ### v0 — Karoo-only, no backend
 Goal: prove the core field is useful on a real long ride.
 
-- [ ] Prep script: GPX → OSM POIs along route → editable hours → JSON
+- [~] Prep script: GPX → OSM POIs along route → editable hours → JSON
 - [ ] Karoo extension reads JSON, computes ETA + open/closed per POI
 - [ ] Data field: next open food / next open water
 - [ ] Full-screen "resupply ahead" view (list)
@@ -50,22 +50,22 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ## 3. Pre-race prep tool (web or script)
 
 ### 3.1 Route ingest
-- [ ] Upload / parse GPX (track + optional waypoints)
-- [ ] Simplify & index route; compute cumulative distance & elevation
+- [x] Upload / parse GPX (track + optional waypoints)
+- [x] Simplify & index route; compute cumulative distance & elevation
 - [ ] Support known routes (e.g., Tour Divide) as shared presets
 
 ### 3.2 POI discovery
-- [ ] Query Overpass API for POIs within configurable corridor (default ~1 km)
-  - [ ] Food: convenience, supermarket, restaurant, cafe, fast_food, fuel (with shop)
-  - [ ] Water: drinking_water, springs (flagged), campground water
-  - [ ] Lodging (optional): motel, hotel, campsite
-  - [ ] Bike shops
-- [ ] Snap each POI to route → route mile + off-route detour distance
-- [ ] Dedupe / merge nearby duplicates
+- [~] Query Overpass API for POIs within configurable corridor (default ~1 km) — code and tests done; needs a first live run
+  - [x] Food: convenience, supermarket, restaurant, cafe, fast_food, fuel (with shop)
+  - [x] Water: drinking_water, springs (flagged), campground water
+  - [x] Lodging (optional): motel, hotel, campsite
+  - [x] Bike shops
+- [x] Snap each POI to route → route mile + off-route detour distance
+- [x] Dedupe / merge nearby duplicates
 
 ### 3.3 Hours
-- [ ] Parse OSM `opening_hours` (use an open-source parser)
-- [ ] Flag POIs with missing hours
+- [~] Parse OSM `opening_hours` (use an open-source parser) — validation via `opening_hours.js` wired in; not yet run against the real library
+- [x] Flag POIs with missing hours
 - [ ] Manual editing UI for hours (incl. seasonal hours for race dates)
 - [ ] Notes field (cash only, closed Mondays, permanently closed, etc.)
 - [ ] Source + verified date per POI (`osm`, `phone_call`, `rider_report`, `community_sheet`)
@@ -73,8 +73,8 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] Phone-verification checklist export (list of POIs to call pre-race)
 
 ### 3.4 Export
-- [ ] Route data JSON (schema below)
-- [ ] Versioning (route id + version + generated_at)
+- [x] Route data JSON (schema below)
+- [x] Versioning (route id + version + generated_at)
 - [ ] Load onto Karoo (sideload / download via extension)
 
 ---
@@ -208,11 +208,11 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | OSM/Overpass as base POI source | Google Places caching/ToS unsuitable for offline |
 | 2026-12-08 | Cloudflare Workers + D1 for backend | Scale to zero; avoid Supabase free-tier pausing |
 | 2026-12-08 | Prep tool is a CLI first, in TypeScript on Node 22, at `tools/prep/` | Same language as the v2 Worker backend, so schema types and hours logic can be shared; uses `opening_hours.js`, the reference OSM hours parser; runs on Windows; can grow into a web app on Cloudflare Pages |
-| 2026-12-08 | Prep libraries: `@tmcw/togeojson` + `@xmldom/xmldom` (GPX), `@turf/*` (length, simplify, nearest-point-on-line), `opening_hours` (hours validation), `@photostructure/tz-lookup` (offline per-POI tz), `vitest` (tests) | Small and maintained; nothing needs a network except the Overpass call |
-| 2026-12-08 | Overpass: query a simplified route as `around` polylines in ~50 km chunks, run sequentially with backoff, and cache responses on disk by query hash | One long-route query times out; the cache makes reruns offline and polite to the public instance; fixtures make tests offline |
-| 2026-12-08 | Snapping uses the full-resolution track: `routeMile` = cumulative distance at the nearest point, `detourM` = straight-line POI ↔ snap point | Simple v0; road-network detour later. A POI passed twice (out-and-back) gets one entry per pass, if the passes are > 5 mi apart along the route |
+| 2026-12-08 | Prep libraries: only `opening_hours` (hours validation) and `@photostructure/tz-lookup` (offline per-POI tz). GPX parsing and geometry (haversine, Douglas–Peucker, nearest-point-on-segment, grid index) are small in-house modules; tests use `node:test`; TS runs via Node type stripping, no build step | Revised from togeojson/turf/vitest: fewer dependencies, and the core pipeline runs and tests with no `npm install` |
+| 2026-12-08 | Overpass: query a simplified route as `around` polylines in ~50 km chunks, run sequentially with backoff, and cache responses on disk by query hash | One long-route query times out; the cache (keyed by query only, not endpoint) makes reruns offline and polite to the public instance; fixtures make tests offline |
+| 2026-12-08 | Snapping uses the full-resolution track: `routeMile` = cumulative distance at the nearest point, `detourM` = straight-line POI ↔ snap point | Simple v0; road-network detour later. A POI passed twice (out-and-back) gets one entry per pass if the closest approaches are > 5 mi apart along the route; the extra entries get id suffix `#p2`, `#p3`… |
 | 2026-12-08 | Dedupe: same category within 50 m and matching normalized name → merge, preferring the element that has `opening_hours` | Catches node + building-way duplicates |
-| 2026-12-08 | Output follows §6 exactly; `id` = `osm:<type>/<id>`; `hoursSource` = `osm` when tagged, else `null`; `version` = given by `--version` or previous file's version + 1 | Any schema additions go through this log first |
+| 2026-12-08 | Output follows §6 exactly; `id` = `osm:<type>/<id>` (plus `#<category>` when one OSM element yields several categories, e.g. a campground with water); `hoursSource` = `osm` when tagged, else `null`; `version` = given by `--version` or previous file's version + 1 | Any schema additions go through this log first |
 
 ---
 

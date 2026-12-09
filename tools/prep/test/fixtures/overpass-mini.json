@@ -1,0 +1,29 @@
+{
+  "version": 0.6,
+  "generator": "hand-written fixture for mini.gpx (not a recorded response)",
+  "elements": [
+    { "type": "node", "id": 1, "lat": 45.05, "lon": -110.003,
+      "tags": { "shop": "convenience", "name": "Mercantile", "opening_hours": "Mo-Su 08:00-20:00" } },
+    { "type": "way", "id": 2, "center": { "lat": 45.0502, "lon": -110.0032 },
+      "tags": { "shop": "convenience", "name": "Mercantile", "building": "retail" } },
+    { "type": "node", "id": 3, "lat": 45.1005, "lon": -109.96,
+      "tags": { "amenity": "drinking_water" } },
+    { "type": "node", "id": 4, "lat": 45.05, "lon": -109.95,
+      "tags": { "amenity": "restaurant", "name": "Too Far Grill" } },
+    { "type": "node", "id": 5, "lat": 45.02, "lon": -110.001,
+      "tags": { "natural": "spring" } },
+    { "type": "node", "id": 6, "lat": 45.03, "lon": -110.0005,
+      "tags": { "amenity": "fuel", "name": "Pumps Only" } },
+    { "type": "way", "id": 7, "center": { "lat": 45.1009, "lon": -109.92 },
+      "tags": { "tourism": "camp_site", "name": "Pine Camp", "drinking_water": "yes" } },
+    { "type": "node", "id": 8, "lat": 45.08, "lon": -110.0008,
+      "tags": { "shop": "bicycle", "name": "Spoke Shop", "opening_hours": "sometimes maybe" } },
+    { "type": "node", "id": 9, "lat": 45.09, "lon": -109.9995,
+      "tags": { "amenity": "cafe", "name": "Trail Café", "opening_hours": "Tu-Su 07:00-14:00",
+                "check_date:opening_hours": "2026-06-01" } },
+    { "type": "node", "id": 10, "lat": 45.1, "lon": -109.99,
+      "tags": { "amenity": "restaurant", "name": "Diner" } },
+    { "type": "relation", "id": 11,
+      "tags": { "tourism": "hotel", "name": "No Geometry Inn" } }
+  ]
+}
