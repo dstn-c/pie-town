@@ -56,7 +56,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] Support known routes (e.g., Tour Divide) as shared presets
 
 ### 3.2 POI discovery
-- [~] Fetch POIs within configurable corridor (default ~1 km) — local Geofabrik extract via osmium (`npm run extract`, `--osm`), Overpass optional; code and tests done; needs a first real run on the Tour Divide extracts
+- [x] Fetch POIs within configurable corridor (default ~1 km) — local Geofabrik extract via osmium (`npm run extract`, `--osm`), Overpass optional. First full run 2026-12-09 (see Decisions log)
   - [x] Food: convenience, supermarket, restaurant, cafe, fast_food, fuel (with shop)
   - [x] Water: drinking_water, springs (flagged), campground water
   - [x] Lodging (optional): motel, hotel, campsite
@@ -248,6 +248,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-09 | Measured size (synthetic 2,500 POIs, 10 hours patterns): 45 days 3.5 MiB pretty / 2.3 MiB compact; 60 days 4.3 / 2.9 MiB; expansion ≈ 1 s | Well under the 10 MiB budget. Real data will gzip worse than the synthetic set |
 | 2026-12-09 | POI source: Geofabrik region extracts, filtered with `osmium tags-filter` and exported as GeoJSONSeq (`npm run extract`), read by `prep --osm`. Overpass stays as an optional source. One tag list (`src/tags.ts`) drives both | overpass-api.de banned a single small query and asks automated users to self-host; mirrors were broken. osm2pgsql/PostGIS is too heavy for a tool run a few times a year and doesn't help the D1 backend. Extracts are daily-fresh and repeatable. osmium is an external binary (apt/brew/conda) |
 | 2026-12-09 | Overpass replies with an `error` field, a ban/quota/runtime `remark`, no `elements`, or non-JSON throw and are never cached | They come back as HTTP 200; treating them as empty results would silently drop every stop on that chunk |
+| 2026-12-09 | First full Tour Divide run (2026 TopoFusion track, 2,692 mi; Geofabrik extracts of 2026-12-09; race start 2027-06-11): 1,023 POIs (food 553, water 72, lodging 379, bike 19), 212 with hours, 739 food/lodging/bike missing hours; 690 KB JSON; prep 3 s. Extract on Windows: 2.4 GB of downloads (BC 1.25 GB) → 56 MB filtered, ~35 min at ~1.2 MB/s | OSM water coverage is thin (72 points vs 178 water waypoints in Sarah Swallow's POI set), so rider-curated POIs are the next source to add. Longest food gap: Pie Town → Silver City, 168 mi |
 
 ---
 
