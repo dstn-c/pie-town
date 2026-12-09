@@ -12,7 +12,7 @@ object PoiCategory {
     const val FOOD = "food"
     const val WATER = "water"
     const val LODGING = "lodging"
-    const val BIKE_SHOP = "bike_shop"
+    const val BIKE_SHOP = "bike" // what the prep tool writes
 }
 
 /**

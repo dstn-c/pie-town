@@ -24,8 +24,8 @@
 Goal: prove the core field is useful on a real long ride.
 
 - [ ] Prep script: GPX → OSM POIs along route → editable hours → JSON
-- [ ] Karoo extension reads JSON, computes ETA + open/closed per POI
-- [ ] Data field: next open food / next open water
+- [~] Karoo extension reads JSON, computes ETA + open/closed per POI
+- [~] Data field: next open food / next open water
 - [ ] Full-screen "resupply ahead" view (list)
 - [ ] Field test on a personal long ride
 
@@ -75,34 +75,34 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ### 3.4 Export
 - [ ] Route data JSON (schema below)
 - [ ] Versioning (route id + version + generated_at)
-- [ ] Load onto Karoo (sideload / download via extension)
+- [~] Load onto Karoo (sideload / download via extension)
 
 ---
 
 ## 4. Karoo extension
 
 ### 4.1 Platform / SDK
-- [ ] Project setup on karoo-ext (reuse Effort Fields setup)
-- [ ] Subscribe to `OnNavigationState` → loaded route + elevation polyline
-  - [ ] Handle known quirk: state delivered on subscribe, not pushed when nav starts later (karoo-ext issue #81)
+- [~] Project setup on karoo-ext (reuse Effort Fields setup)
+- [~] Subscribe to `OnNavigationState` → loaded route + elevation polyline
+  - [~] Handle known quirk: state delivered on subscribe, not pushed when nav starts later (karoo-ext issue #81)
 - [ ] Get distance-along-route / distance-to-destination
 - [ ] Match loaded Karoo route ↔ downloaded route data (by id or geometry)
 - [ ] Study timklge's RouteGraph extension (open source) for POI/route handling patterns
 
 ### 4.2 ETA engine
 - [ ] Rolling moving pace (configurable window, e.g., last 30–60 min moving)
-- [ ] Climbing-aware ETA (adjust for remaining elevation gain to POI)
+- [~] Climbing-aware ETA (adjust for remaining elevation gain to POI)
 - [ ] Optional planned stop/sleep time adjustment
 - [ ] Time zone handling (routes cross zones — Divide does)
 
 ### 4.3 Open/closed logic
-- [ ] Evaluate hours at ETA (date + weekday + seasonal)
-- [ ] Margin states: **Open** / **Tight** (closes within X min of ETA) / **Closed** / **Unknown**
+- [~] Evaluate hours at ETA (date + weekday + seasonal)
+- [~] Margin states: **Open** / **Tight** (closes within X min of ETA) / **Closed** / **Unknown**
 - [ ] Factor confidence/source into display
 
 ### 4.4 UI
-- [ ] Data field: "Next open food" (name, distance, ETA, status)
-- [ ] Data field: "Next water"
+- [~] Data field: "Next open food" (name, distance, ETA, status)
+- [~] Data field: "Next water"
 - [ ] Graphical field: upcoming resupply strip with open/closed coloring
 - [ ] Full-screen list: next N POIs with distance, ETA, hours, notes, confidence
 - [ ] Always show fallback ("If closed → next food 61 mi")
@@ -207,6 +207,9 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | Offline-first, phased v0 → v1 → v2 | Start Karoo-only |
 | 2026-12-08 | OSM/Overpass as base POI source | Google Places caching/ToS unsuitable for offline |
 | 2026-12-08 | Cloudflare Workers + D1 for backend | Scale to zero; avoid Supabase free-tier pausing |
+| 2026-12-09 | Karoo project layout: `karoo/` is one Gradle project, `:core` (pure Kotlin, PR #17) + `:app` (extension `dev.pietown`, id `pietown`). Build setup and plugin versions copied from Effort Fields (AGP 8.13.2, Kotlin 2.0.0, karoo-ext 1.1.9 from GitHub Packages, Glance for the field). minSdk 26 for `java.time` | Known to build on the dev PC; one project to open in Android Studio |
+| 2026-12-09 | Route file parsing lives in `:core` with a small built-in JSON reader (no org.json / kotlinx.serialization), so it is tested on the JVM against real prep output. Tour Divide file (773 KB, 1,262 POIs): 255 ms parse on a PC, ~10 ms to evaluate every POI ahead | Testable without a device; no extra dependencies |
+| 2026-12-09 | v0 on-device delivery for development: `adb push` to `/sdcard/Android/data/dev.pietown/files/route.json`; the extension reloads when the file's mtime changes. Position = `routeDistance − DISTANCE_TO_DESTINATION` while that stream has a value; off route the position is held and no pace samples are taken. Pace elevation = Karoo cumulative `ELEVATION_GAIN`. While no route is known, `OnNavigationState` is re-subscribed every 15 s (karoo-ext #81) | Simplest path to a field test; Wi-Fi download (PR #18) comes next |
 
 ---
 

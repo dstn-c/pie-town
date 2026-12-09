@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Pie Town</string>
+    <string name="extension_name">Pie Town</string>
+    <string name="resupply">Resupply</string>
+    <string name="resupply_description">Next food and water ahead: miles, ETA, and whether each will be open when you get there.</string>
+</resources>

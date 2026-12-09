@@ -4,9 +4,8 @@ Pure Kotlin/JVM logic for the Karoo extension: route model, ETA engine and open/
 evaluation. No Android dependencies, no network: everything here works offline on the
 device. Package `pietown.core`.
 
-> **Status: written without a compiler.** The environment it was written in had no Kotlin
-> compiler and no network for Gradle, so neither the code nor the tests have been compiled
-> or run yet. Expect a few small fixes on the first build.
+> **Status:** compiles with Kotlin 2.0.0 and all tests pass (checked with `kotlinc` directly;
+> Gradle couldn't run in that environment). Built as the `:core` module of `karoo/`.
 
 ## What's here
 
@@ -21,6 +20,8 @@ device. Package `pietown.core`.
 | `eta/RouteDistanceTracker.kt` | Distance along route = `routeDistance − DISTANCE_TO_DESTINATION` when on route with no rejoin polyline, otherwise holds the last value. |
 | `status/StatusEvaluator.kt` | Open / Tight / Closed / Unknown at ETA in the POI's zone (PLAN §4.3). |
 | `status/Confidence.kt` | Confidence from `hoursSource` × age of `hoursVerifiedAt` (PLAN §5.5). |
+| `io/Json.kt`, `io/RouteFile.kt` | Dependency-free JSON reader and route file parser: POIs plus `HoursIntervals` per POI id from `hoursWindow` / `open` / `openUnknown`. |
+| `status/ResupplySummary.kt` | Wording for the Resupply field: distance, ETA in the POI's zone, state label, "till 20:00" / "opens Tue 07:00". |
 | `status/ResupplyPlanner.kt` | Upcoming POIs with status; `nextOpen(category)` and the "if closed → next" fallback. |
 
 ### ETA model (short version)

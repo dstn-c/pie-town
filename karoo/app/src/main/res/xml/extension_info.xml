@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ExtensionInfo
+    displayName="@string/extension_name"
+    icon="@drawable/ic_pietown"
+    id="pietown"
+    scansDevices="false">
+
+    <!-- Next food and water ahead: miles, ETA, and whether it will be open on arrival.
+         Best at full width, a third of the page or more. -->
+    <DataType
+        description="@string/resupply_description"
+        displayName="@string/resupply"
+        graphical="true"
+        icon="@drawable/ic_pietown"
+        typeId="resupply" />
+</ExtensionInfo>
