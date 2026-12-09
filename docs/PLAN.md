@@ -65,8 +65,8 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [x] Dedupe / merge nearby duplicates
 
 ### 3.3 Hours
-- [~] Parse OSM `opening_hours` (use an open-source parser) — validation via `opening_hours.js` wired in; not yet run against the real library
-- [ ] Expand hours into UTC open/unknown intervals for a race date window (`opening_hours.js`, evaluated in each POI's tz); extend the §6 schema
+- [x] Parse OSM `opening_hours` (use an open-source parser) — `opening_hours.js` 3.16.0, run against the real library
+- [x] Expand hours into UTC open/unknown intervals for a race date window (`opening_hours.js`, evaluated in each POI's tz); extend the §6 schema — `--race-start`/`--race-days`, `src/hours-expand.ts`
 - [x] Flag POIs with missing hours
 - [~] Manual editing UI for hours (incl. seasonal hours for race dates) — v0: edit the checklist CSV and pass it back with `--overrides` (OSM syntax covers seasonal hours); a real UI later
 - [x] Notes field (cash only, closed Mondays, permanently closed, etc.)
@@ -170,6 +170,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
   "version": 3,
   "generatedAt": "2027-05-20T00:00:00Z",
   "timezoneStrategy": "per-poi",
+  "hoursWindow": [30211200, 30276720],
   "pois": [
     {
       "id": "osm:node/123456",
@@ -183,11 +184,19 @@ Goal: automatic updates from riders ahead + tracker feeds.
       "hoursSource": "phone_call",
       "hoursVerifiedAt": "2027-05-10",
       "notes": "Cash preferred",
-      "lastStatus": null
+      "lastStatus": null,
+      "open": [[30212220, 30212760], [30213660, 30214200], "…"],
+      "openUnknown": []
     }
   ]
 }
 ```
+
+`hoursWindow`, `open` and `openUnknown` are written only with `--race-start`.
+All are `[start, end)` pairs in UTC epoch minutes. `open` lists merged open
+spans inside the window; `openUnknown` lists spans the hours mark as unknown
+(they win over `open`). Both are `null` when a POI has no hours or its hours
+can't be evaluated. Outside the window the answer is Unknown.
 
 ---
 
@@ -234,6 +243,9 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | Static hosting layout (Cloudflare Pages, or R2): `<base>/<routeId>/latest.json` manifest `{routeId, version, generatedAt, file, bytes, sha256}` (`no-cache`) + immutable `<routeId>.v<N>.json`; plain JSON, compressed by the CDN. The extension downloads to `getExternalFilesDir("routes")`, checks bytes + SHA-256 and validates before renaming, and keeps 2 versions | `export-cli --publish-dir` writes the tree and `_headers` and refuses to reuse a version number (PR #18) |
 | 2026-12-08 | Provisional applicationId `io.github.dstnc.pietown` | Change in `export.ts` and the sideload scripts when the Android project exists |
 | 2026-12-08 | Size budget with precomputed hours: ≤ 10 MiB raw / ≤ 1.5 MiB gzipped per route | Synthetic estimate. Measure parse time on the Karoo before the field test |
+| 2026-12-09 | Precomputed-hours fields: route-level `hoursWindow` + per-POI `open` / `openUnknown`, `[start, end)` UTC epoch-minute pairs; `null` = no hours or not evaluable (Unknown). Window = 00:00 UTC on `--race-start` to 12:00 UTC after the last day (`--race-days`, default 45). Open spans rounded inwards, unknown spans outwards | One window per route instead of per POI (the research draft) saves space; the Kotlin loader passes it to each `HoursIntervals`. PR #18's validator needs these keys added when merged |
+| 2026-12-09 | opening_hours.js is evaluated per POI zone by setting `process.env.TZ` at runtime (POIs grouped by tz, original TZ restored); coordinates are passed as strings; PH country comes from the zone (us/ca/mx), no state | Verified: Node applies runtime TZ changes; numeric lat/lon silently gives 06:00/18:00 sunrise/sunset. State-only holidays are missed — acceptable for v0 |
+| 2026-12-09 | Measured size (synthetic 2,500 POIs, 10 hours patterns): 45 days 3.5 MiB pretty / 2.3 MiB compact; 60 days 4.3 / 2.9 MiB; expansion ≈ 1 s | Well under the 10 MiB budget. Real data will gzip worse than the synthetic set |
 
 ---
 

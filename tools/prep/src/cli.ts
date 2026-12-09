@@ -4,6 +4,7 @@
 //                   [--out out/tour-divide-2027.json] [--version N]
 //                   [--overpass-url URL] [--cache-dir .cache/overpass] [--offline]
 //                   [--community sheet.csv ...] [--overrides calls.csv] [--checklist file.csv]
+//                   [--race-start YYYY-MM-DD [--race-days N]]
 
 import { copyFile, readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -13,7 +14,8 @@ import { importCommunity, type CommunityReport } from "./community.ts";
 import { readTable, toCsv } from "./csv.ts";
 import { applyOverrides, baseId, CHECKLIST_COLUMNS, makeChecklist, type OverrideReport } from "./overrides.ts";
 import type { Poi } from "./schema.ts";
-import { loadHoursChecker, loadTzLookup } from "./deps.ts";
+import { loadHoursChecker, loadOpeningHours, loadTzLookup } from "./deps.ts";
+import { expandAll, raceWindow, stringifyRouteData } from "./hours-expand.ts";
 import { M_PER_MILE } from "./geo.ts";
 import { parseGpx } from "./gpx.ts";
 import { DEFAULT_OVERPASS_URL, fetchPois } from "./overpass.ts";
@@ -35,6 +37,9 @@ const USAGE = `Usage: npm run prep -- --gpx <file> --route-id <id> [options]
   --community <file>    Community resupply sheet (CSV); repeatable
   --overrides <file>    Your edits: a filled-in checklist CSV
   --checklist <file>    Phone-call checklist to write (default out/<route-id>.calls.csv)
+  --race-start <date>   First ride day, YYYY-MM-DD. Precomputes each POI's hours into
+                        UTC open/unknown spans for the race window (the Karoo needs these)
+  --race-days <n>       Length of the window in days (default 45)
 
 Hours priority: --overrides > --community > OSM.
 `;
@@ -98,6 +103,8 @@ async function main(): Promise<void> {
       community: { type: "string", multiple: true, default: [] },
       overrides: { type: "string" },
       checklist: { type: "string" },
+      "race-start": { type: "string" },
+      "race-days": { type: "string", default: "45" },
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -121,6 +128,8 @@ async function main(): Promise<void> {
     version = ((await previousVersion(outPath)) ?? 0) + 1;
   }
 
+  const window = values["race-start"] ? raceWindow(values["race-start"], Number(values["race-days"])) : null;
+
   const [tzLookup, checkHours] = await Promise.all([loadTzLookup(), loadHoursChecker()]);
 
   const gpx = parseGpx(await readFile(values.gpx, "utf8"));
@@ -142,7 +151,7 @@ async function main(): Promise<void> {
     },
   );
 
-  const { data, report, extras } = buildRouteData({
+  const { data: built, report, extras } = buildRouteData({
     route,
     elements,
     routeId,
@@ -152,6 +161,7 @@ async function main(): Promise<void> {
     tzLookup,
     checkHours,
   });
+  let data = built;
 
   const index = new SegmentIndex(route);
   const communityReports: CommunityReport[] = [];
@@ -173,8 +183,23 @@ async function main(): Promise<void> {
   // Only warn about bad OSM hours that are still in the output (not closed or replaced).
   report.invalidHours = report.invalidHours.filter((h) => data.pois.some((p) => p.id === h.id && p.hours === h.hours));
 
+  // Expand hours last, after community sheets and overrides have set the final values.
+  if (window) {
+    const OH = await loadOpeningHours();
+    const { pois, ...head } = data;
+    data = { ...head, hoursWindow: [window.start, window.end], pois }; // keep the window above the POI list
+    const r = expandAll(OH, data.pois, window);
+    console.error(
+      `Hours window ${new Date(window.start * 60_000).toISOString()} .. ${new Date(window.end * 60_000).toISOString()}: ` +
+        `${r.expanded} POIs expanded, ${r.noHours} without hours, ${r.failed.length} could not be evaluated (shown as Unknown)`,
+    );
+    for (const f of r.failed) console.error(`  ${f.id} ${f.name}: ${JSON.stringify(f.hours)}: ${f.error}`);
+  } else {
+    console.error("No --race-start: hours are not precomputed; the Karoo falls back to its simple parser (no holidays, seasons or sunrise).");
+  }
+
   await mkdir(dirname(outPath), { recursive: true });
-  await writeFile(outPath, JSON.stringify(data, null, 2) + "\n");
+  await writeFile(outPath, stringifyRouteData(data));
   await mkdir(dirname(checklistPath), { recursive: true });
   if (values.overrides && resolve(values.overrides) === resolve(checklistPath)) {
     await copyFile(checklistPath, `${checklistPath}.bak`);

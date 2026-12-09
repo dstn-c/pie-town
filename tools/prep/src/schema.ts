@@ -21,6 +21,11 @@ export interface Poi {
   hoursVerifiedAt: string | null;
   notes: string | null;
   lastStatus: null;
+  /** Open spans `[start, end)` in UTC epoch minutes inside `RouteData.hoursWindow`.
+   *  Present only when the route has a window; null = no hours or not evaluable (Unknown). */
+  open?: Array<[number, number]> | null;
+  /** Spans the hours mark as unknown (e.g. `unknown "call ahead"`). They win over `open`. */
+  openUnknown?: Array<[number, number]> | null;
 }
 
 export interface RouteData {
@@ -28,5 +33,8 @@ export interface RouteData {
   version: number;
   generatedAt: string;
   timezoneStrategy: "per-poi";
+  /** `[start, end)` in UTC epoch minutes that `open`/`openUnknown` cover; outside it → Unknown.
+   *  Absent when the prep ran without `--race-start`. */
+  hoursWindow?: [number, number];
   pois: Poi[];
 }

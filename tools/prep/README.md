@@ -28,6 +28,8 @@ order: your phone-call list) and any `opening_hours` values that don't parse.
 | `--community <file>` | | Community resupply sheet (CSV); repeatable |
 | `--overrides <file>` | | Your edits: a filled-in checklist CSV |
 | `--checklist <file>` | `out/<route-id>.calls.csv` | Phone-call checklist to write |
+| `--race-start <date>` | | First ride day, `YYYY-MM-DD`. Precomputes hours for the Karoo (below) |
+| `--race-days <n>` | `45` | Length of the hours window |
 
 ## Hours: phone calls, edits and community sheets
 
@@ -86,7 +88,22 @@ Hours priority: `--overrides` > `--community` > OSM.
    `routeMile` and `detourM` (straight line). If the route passes a POI again
    more than 5 mi later (out-and-back), it gets a second entry, `…#p2`.
 6. **Time zone and hours** (`deps.ts`): `@photostructure/tz-lookup` (offline)
-   and `opening_hours` (validation only).
+   and `opening_hours` (validation).
+7. **Hours spans** (`hours-expand.ts`, with `--race-start`): after community
+   sheets and overrides, each POI's final `hours` is expanded with
+   opening_hours.js into `open` and `openUnknown` spans: `[start, end)` pairs
+   in UTC epoch minutes, covering the route's `hoursWindow` (00:00 UTC on the
+   start date to 12:00 UTC the day after the last day). The Karoo only does a
+   binary search on these, so holidays (`PH`), seasons and sunrise/sunset work
+   without a parser on the device. Notes:
+   - opening_hours.js uses the process time zone, so POIs are evaluated in
+     groups with `TZ` set to each POI's `tz`.
+   - Public holidays use the country from the POI's zone (US, Canada, Mexico),
+     not the state, so state-only holidays are missed. A POI whose hours can't
+     be evaluated gets `null` spans and shows as Unknown.
+   - Without `--race-start` the spans are left out and the Karoo falls back to
+     its simple parser.
+   - Changing race dates means re-running the prep.
 
 IDs are `osm:<type>/<id>`, with `#<category>` added when one OSM element is
 several categories (`osm:way/7#water`).

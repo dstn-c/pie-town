@@ -23,3 +23,9 @@ export async function loadHoursChecker(): Promise<(hours: string) => string | nu
     }
   };
 }
+
+/** The opening_hours.js class, for expanding hours into spans (src/hours-expand.ts). */
+export async function loadOpeningHours(): Promise<import("./hours-expand.ts").OpeningHoursCtor> {
+  const mod: any = await import("opening_hours");
+  return mod.default ?? mod;
+}
