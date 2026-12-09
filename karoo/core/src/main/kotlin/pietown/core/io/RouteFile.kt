@@ -20,6 +20,8 @@ class RouteFile(
     val data: RouteData,
     val hours: Map<String, HoursIntervals>,
     val hoursWindow: MinuteInterval?,
+    /** Where to check for newer versions: an absolute https URL of the route's `latest.json`, or null. */
+    val updateUrl: String? = null,
 ) {
     companion object {
         /** Parses the route JSON. Throws [JsonException] / [IllegalArgumentException] on bad input. */
@@ -49,7 +51,8 @@ class RouteFile(
                 timezoneStrategy = root["timezoneStrategy"] as? String ?: "per-poi",
                 pois = pois,
             )
-            return RouteFile(data, hours, window)
+            val updateUrl = (root["updateUrl"] as? String)?.takeIf { it.startsWith("https://") }
+            return RouteFile(data, hours, window, updateUrl)
         }
 
         private fun pair(l: List<*>): MinuteInterval? {

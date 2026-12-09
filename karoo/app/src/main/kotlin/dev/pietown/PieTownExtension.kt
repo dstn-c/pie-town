@@ -14,6 +14,7 @@ class PieTownExtension : KarooExtension("pietown", "0.1.0") {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var karoo: KarooSystemService
     private lateinit var tracker: ResupplyTracker
+    private lateinit var updater: RouteUpdater
 
     // Read by the base class after the service is bound (i.e. after onCreate).
     override val types by lazy {
@@ -27,11 +28,14 @@ class PieTownExtension : KarooExtension("pietown", "0.1.0") {
         tracker = ResupplyTracker(applicationContext, karoo, scope)
         scope.launch { RouteStore.refresh(applicationContext) }
         tracker.start()
+        updater = RouteUpdater(applicationContext, karoo, scope)
+        updater.start()
         karoo.connect { connected -> Timber.i("Karoo connected=$connected") }
     }
 
     override fun onDestroy() {
         tracker.stop()
+        updater.stop()
         scope.cancel()
         karoo.disconnect()
         super.onDestroy()

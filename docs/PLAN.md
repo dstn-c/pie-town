@@ -33,7 +33,7 @@ Goal: prove the core field is useful on a real long ride.
 Goal: "live-ish" updates via a curated file.
 
 - [ ] Host route JSON on Cloudflare Pages / R2
-- [ ] Extension checks for newer version when online
+- [~] Extension checks for newer version when online
 - [ ] Manual curation workflow (edit file → publish)
 
 ### v2 — Live backend
@@ -41,6 +41,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 
 - [ ] Cloudflare Worker + D1 backend
 - [ ] Device event upload (stop events)
+  - [ ] Rider open/closed report: stopped ≥ 3 min within ~150 m of a POI → one-tap "open? ✓ / ✗" on the Resupply field (or a bonus action); infer "probably open" from a long stop. Queue on device, upload small reports via `MakeHttpRequest` when connected; store-level only, never the GPS track. Server keeps them as `rider_report` with time-decaying confidence
 - [ ] Route status pull endpoint
 - [ ] Tracker-feed stop detection (cron, race windows only)
 - [ ] Admin tools for corrections
@@ -211,6 +212,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | Route file parsing lives in `:core` with a small built-in JSON reader (no org.json / kotlinx.serialization), so it is tested on the JVM against real prep output. Tour Divide file (773 KB, 1,262 POIs): 255 ms parse on a PC, ~10 ms to evaluate every POI ahead | Testable without a device; no extra dependencies |
 | 2026-12-09 | v0 on-device delivery for development: `adb push` to `/sdcard/Android/data/dev.pietown/files/route.json`; the extension reloads when the file's mtime changes. Position = `routeDistance − DISTANCE_TO_DESTINATION` while that stream has a value; off route the position is held and no pace samples are taken. Pace elevation = Karoo cumulative `ELEVATION_GAIN`. While no route is known, `OnNavigationState` is re-subscribed every 15 s (karoo-ext #81) | Simplest path to a field test; Wi-Fi download (PR #18) comes next |
 | 2026-12-09 | First install on a Karoo 3 (k24): `:app` built in Android Studio with no code changes; route file pushed with adb and loaded (1,262 POIs, hours window Jun 11 – Jul 26). Android Studio must open `karoo/` (not `karoo/app`) and needs a Gradle JDK of 17–23 (Gradle 8.13 rejects JDK 25) | Recorded so the next setup is quick; on-route field test still to do |
+| 2026-12-09 | Route updates: the route file carries `updateUrl` (prep `--update-base`); the extension checks that `latest.json` at start, every 30 min and on demand, whenever connected. Manifest and route files ≤ 90 kB via karoo-ext `MakeHttpRequest` (Wi-Fi or phone); larger files via the app's own HTTP client (Wi-Fi). Download → `.tmp` → verify bytes / SHA-256 / parse / routeId+version → rename into `files/routes/`; keep 2 versions. Active file = routeId of the most recently written file, highest version | Answers the open "how does the rider pick the URL" question from PR #18 for v0/v1: push once, then self-updating. Small files can update mid-ride over the phone |
 
 ---
 

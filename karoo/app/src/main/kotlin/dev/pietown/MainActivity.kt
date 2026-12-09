@@ -11,6 +11,7 @@ import android.widget.TextView
 import kotlin.concurrent.thread
 import pietown.core.model.PoiCategory
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
@@ -31,7 +32,14 @@ class MainActivity : Activity() {
         }
         val reload = Button(this).apply {
             text = "Reload route file"
-            setOnClickListener { load() }
+            setOnClickListener { load(force = true) }
+        }
+        val check = Button(this).apply {
+            text = "Check for update"
+            setOnClickListener {
+                RouteUpdater.requestCheck()
+                status.postDelayed({ load() }, 5_000)
+            }
         }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -44,6 +52,7 @@ class MainActivity : Activity() {
             })
             addView(status)
             addView(reload)
+            addView(check)
         }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.rgb(0x14, 0x19, 0x1D))
@@ -56,11 +65,13 @@ class MainActivity : Activity() {
         load()
     }
 
-    private fun load() {
+    private fun load(force: Boolean = false) {
         status.text = "Reading route file…"
         thread {
-            RouteStore.refresh(applicationContext)
-            val text = describe(RouteStore.state.value)
+            RouteStore.refresh(applicationContext, force)
+            val update = RouteUpdater.status.value
+            val text = describe(RouteStore.state.value) + "\n\nUpdates: " + update.message +
+                (update.at?.let { " (" + DateTimeFormatter.ofPattern("MMM d HH:mm").withZone(ZoneId.systemDefault()).format(it) + ")" } ?: "")
             runOnUiThread { status.text = text }
         }
     }
@@ -92,6 +103,7 @@ class MainActivity : Activity() {
             |Food ${counts[PoiCategory.FOOD] ?: 0} · Water ${counts[PoiCategory.WATER] ?: 0} · Lodging ${counts[PoiCategory.LODGING] ?: 0} · Bike ${counts[PoiCategory.BIKE_SHOP] ?: 0}
             |With hours: ${s.route.hours.size}
             |Hours window: $window
+            |Update URL: ${s.route.updateUrl ?: "none (set with prep --update-base)"}
             |
             |Add the Resupply field to a ride page, then navigate this same route on the Karoo.
             |
