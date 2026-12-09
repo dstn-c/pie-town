@@ -1,218 +1,269 @@
 # Route data delivery to the Karoo
 
 How the route data JSON (`docs/PLAN.md` §6) gets from the prep tool onto the
-Karoo, and what the extension must do to find and load it. Answers PLAN §3.4
-"Load onto Karoo" and the §7 question "How does extension receive route JSON
-in v0 (sideload file vs. URL download)?" (issue #4).
+Karoo, and what the extension must do to find, download and load it. This answers
+PLAN §3.4 "Load onto Karoo" and the §7 question "How does extension receive
+route JSON in v0?" (issue #4).
 
-**Summary:** v0 = adb push of `<routeId>.v<version>.json` into the extension's
-app-specific external files dir. v1 = the extension downloads a newer version
-from a static URL when it has a connection; the files dir and naming stay the
-same, so the download just drops another file in the same folder.
+**Decision (owner, 2026-12-08):**
+- **Rider path (v0):** the extension downloads the route file over Wi-Fi from
+  a static URL. It uses its own HTTP client. It downloads to a temp file,
+  validates it, then renames it to `files/routes/<routeId>.v<version>.json`.
+- **Developer path:** `adb push` into the same folder
+  (`tools/prep/scripts/sideload.{sh,ps1}`).
+- **Hosting:** a static file host. Cloudflare Pages (or R2) moves from v1 into v0.
+- **Offline-first still holds.** Downloading happens before the ride, on Wi-Fi.
+  On the ride the extension only reads local files and never needs a connection.
 
 ## Options considered
 
-| Option | Works offline at the start | Rider effort | Verdict |
-|---|---|---|---|
-| **adb push into the extension's app-specific dir** | Yes | USB cable + computer with platform-tools (already needed to develop/sideload the APK) | **v0** |
-| adb push into shared storage (`/sdcard/Download`) | Yes | Same | No: since Android 11, an app can't read another app's non-media files there without the file picker (SAF) or all-files access |
-| `adb shell run-as <pkg>` into internal storage | Yes | Same | Debug builds only; fallback for development |
-| Bundle the JSON in the APK (`assets/`) | Yes | Rebuild + reinstall per data change | No: couples data edits to releases |
-| Download via karoo-ext `MakeHttpRequest` | Needs Wi-Fi or phone link once | None | **v1** (size limit, see below) |
-| Direct HTTP from the extension over Wi-Fi (`INTERNET` permission, OkHttp/`HttpURLConnection`) | Needs Wi-Fi once | Join Wi-Fi | v1 alternative for files over 100 kB; unverified on Karoo |
-| Share file from phone through the Companion App | — | — | Not available: Companion App sideloading takes APKs only |
+| Option | Rider effort | Verdict |
+|---|---|---|
+| **Extension downloads from a static URL over Wi-Fi (own HTTP client)** | Join Wi-Fi once, pick the route | **v0 rider path** |
+| adb push into the extension's app-specific dir | USB cable, platform-tools, developer options | **Developer path** (same folder, same names) |
+| karoo-ext `MakeHttpRequest` (Wi-Fi or Companion App over BT) | None | No for the route file: bodies capped at 100 kB. Keep for small v1/v2 status updates |
+| adb push into shared storage (`/sdcard/Download`) | USB | No: since Android 11 an app can't read another app's non-media files there without the file picker |
+| Share a file from the phone via the Companion App | — | Not available: Companion App sideloading accepts APKs only |
+| Bundle JSON in the APK (`assets/`) | Rebuild + reinstall per data change | No; fine for a one-off field test |
 
 ### Findings
 
-- **Extensions are ordinary Android apps in their own process.** "all third-party
+- **Extensions are ordinary Android apps in their own process.** "All third-party
   code is now run within the third-party's own application process"
   ([karoo-ext README](https://github.com/hammerheadnav/karoo-ext#methodologies)).
-  So normal Android storage rules apply to the extension.
-- **App-specific external storage needs no permission and is ours alone.**
-  "On Android 4.4 (API level 19) or higher, your app doesn't need to request any
-  storage-related permissions to access app-specific directories within external
-  storage." Files there "are removed when your app is uninstalled"
+  An extension can therefore declare `INTERNET` and use OkHttp directly when
+  the Karoo is on Wi-Fi. timklge's RouteGraph extension already does this: it
+  downloads whole gzipped POI databases with its own OkHttp client
+  (`NearbyPOIPbfDownloadService.kt`; see `docs/research/karoo-side.md` §2–3, PR #16).
+- **karoo-ext's HTTP effect is for small payloads.** `OnHttpResponse.MakeHttpRequest`
+  uses "Karoo's best network connection" (Wi-Fi, otherwise "if supported … via BT
+  to a connected companion app"). Calls should be "limited in size (<100K…)", and
+  `MAX_REQUEST_SIZE = 100_000` is documented as the "maximum for request/response
+  body" ([KarooEvent.kt](https://github.com/hammerheadnav/karoo-ext/blob/main/lib/src/main/kotlin/io/hammerhead/karooext/models/KarooEvent.kt)).
+  The route file is far bigger (see below). The companion-app fallback is the one
+  thing it offers that OkHttp doesn't, and that is what v1/v2 status deltas need.
+- **App-specific external storage needs no permission.** "On Android 4.4 (API
+  level 19) or higher, your app doesn't need to request any storage-related
+  permissions to access app-specific directories within external storage."
+  Files there "are removed when your app is uninstalled"
   ([Android: app-specific storage](https://developer.android.com/training/data-storage/app-specific)).
-  karoo-ext's `minSdk` is 23 (`lib/build.gradle.kts`), so this holds on every
-  device karoo-ext supports.
-- **Shared storage is a dead end on newer Android.** Documents and other
-  non-media files in shared storage are accessed through the Storage Access
-  Framework, i.e. the system file picker
-  ([Android: storage overview](https://developer.android.com/training/data-storage));
-  a picker is not something a rider wants to drive on a Karoo. On Android 11
-  "apps can no longer access files in any other app's dedicated, app-specific
-  directory" and the picker can't open `Android/data/`
-  ([Android 11 storage changes](https://developer.android.com/about/versions/11/privacy/storage)).
-  These restrictions are on *apps*; adb's shell user writing into
-  `Android/data/<pkg>/` is the usual developer workflow and is what we rely on.
-- **adb is the established way onto a Karoo.** Developer options are enabled by
-  tapping Build Number 7 times
-  ([Hammerhead support](https://support.hammerhead.io/hc/en-us/articles/360058885393)),
-  then USB debugging, then `adb install` / `adb push`
-  ([DC Rainmaker sideload guide, K1/K2](https://dcrainmaker.com/2021/02/how-to-sideload-android-apps-on-your-hammerhead-karoo-1-karoo-2.html)).
-  The owner already does this from Android Studio for Effort Fields.
-- **Companion App sideloading is for APKs only.** You share an APK file or URL to
-  the Companion App and press Install on the Karoo; it is "only available for the
-  latest generation of Karoo" and needs Karoo software 1.538.2049+
-  ([Hammerhead: Companion App sideloading](https://support.hammerhead.io/hc/en-us/articles/31576497036827-Companion-App-Sideloading)).
-  No route-data path there.
-- **karoo-ext can make HTTP requests (v1).** `OnHttpResponse.MakeHttpRequest`
-  "Make[s] an HTTP request via Karoo's best network connection. A wifi connection
-  will be used if connected, otherwise, if supported, the request can be
-  performed via BT to a connected companion app." Calls "should be limited in
-  size (<100K…)", with `MAX_REQUEST_SIZE = 100_000` documented as the "maximum
-  for request/response body", and `waitForConnection` (default true) queues the
-  request until a connection appears
-  ([KarooEvent.kt](https://github.com/hammerheadnav/karoo-ext/blob/main/lib/src/main/kotlin/io/hammerhead/karooext/models/KarooEvent.kt),
-  added in karoo-ext [#3](https://github.com/hammerheadnav/karoo-ext/pull/3), Oct 2024;
-  the sample app's `makeHttpRequest` in `app/.../MainViewModel.kt` shows usage).
-  The library code enforces the cap on the request body only; whether the Karoo
-  side truncates or rejects larger responses is unverified.
-- **Karoo 2 vs Karoo 3.** Hammerhead says karoo-ext "will be supported on the new
-  Karoo and Karoo 2 devices"
-  ([Hammerhead Extensions FAQ](https://support.hammerhead.io/hc/en-us/articles/31150180125083-Hammerhead-Extensions)).
-  The adb path below works the same on both; the Android version of each was not
-  confirmed from a primary source (the sideload script prints the device's API
-  level so we learn it on first use).
+  karoo-ext's `minSdk` is 23.
+- **Shared storage is a dead end.** Non-media documents are reached through the
+  Storage Access Framework, i.e. the system file picker
+  ([storage overview](https://developer.android.com/training/data-storage)). On
+  Android 11 apps "can no longer access files in any other app's dedicated,
+  app-specific directory"
+  ([Android 11 storage](https://developer.android.com/about/versions/11/privacy/storage)).
+- **The Companion App only installs APKs.** Riders share an APK file or URL to
+  the app and tap Install on the Karoo. This needs the latest Karoo generation and
+  software 1.538.2049+
+  ([Hammerhead](https://support.hammerhead.io/hc/en-us/articles/31576497036827-Companion-App-Sideloading)).
+  The APK goes on this way, but route data has to come from the extension.
+- **adb, for developers.** Developer options come from tapping Build Number 7 times
+  ([Hammerhead](https://support.hammerhead.io/hc/en-us/articles/360058885393)).
+  After that, enable USB debugging and use `adb install` / `adb push`
+  ([DC Rainmaker](https://dcrainmaker.com/2021/02/how-to-sideload-android-apps-on-your-hammerhead-karoo-1-karoo-2.html)).
+- **Karoo 2 and 3.** karoo-ext is supported on "the new Karoo and Karoo 2"
+  ([Hammerhead FAQ](https://support.hammerhead.io/hc/en-us/articles/31150180125083-Hammerhead-Extensions)).
+  Both have Wi-Fi. Their Android versions are not confirmed.
 
-### Size of a Tour Divide file
+### File size
 
-The Tour Divide is ~2,700 mi with ~40–50 towns, a handful of them large
-(Banff, Whitefish, Helena, Butte, Steamboat, Breckenridge, Salida, Silver City),
-plus rural water points and campgrounds. With a 1 km corridor, expect roughly
-**1,000–2,500 POIs** (to be confirmed by the first live Overpass run).
+The Tour Divide is ~2,700 mi. With a 1 km corridor, expect roughly 1,000–2,500
+POIs; the first live Overpass run will confirm. At ~270 bytes per POI
+(synthetic POIs of realistic shape, compact JSON):
 
-Measured with synthetic POIs of realistic shape (`prepareExport`, gzip -9):
-
-| POIs | Pretty JSON | Compact JSON | Compact, gzipped |
+| Content | POIs | Compact | Gzipped |
 |---|---|---|---|
-| 1,000 | 381 KiB | 270 KiB | 36 KiB |
-| 2,500 | 959 KiB | 680 KiB | 89 KiB |
+| §6 as today | 1,000 | 270 KiB | 36 KiB |
+| §6 as today | 2,500 | 680 KiB | 89 KiB |
+| + precomputed UTC open intervals, 45-day window, 1/day | 2,500 | 3.3 MiB | 0.4 MiB |
+| + precomputed UTC open intervals, 45-day window, 2/day | 2,500 | 5.9 MiB | 0.8 MiB |
+| **Upper bound:** 60-day window, 2/day | 3,000 | **9.1 MiB** | **1.3 MiB** |
 
-About 270 bytes per POI compact; real names are more varied than the synthetic
-ones, so expect gzip to land nearer 5× than 7.5×. Consequences:
+The interval rows assume the planned precomputed hours: every POI carries
+`[startEpochSeconds, endEpochSeconds]` pairs for the race window. That
+encoding is not designed yet. Water POIs will mostly have none, and
+minutes-from-window-start would be about half the size. So plan for
+**≤ 10 MiB raw and ≤ 1.5 MiB on the wire**. Consequences:
 
-- **v0 (adb):** size is irrelevant. Ship compact JSON uncompressed so the file is
-  readable with `adb shell cat` and parses with no extra code. Parsing < 1 MB
-  once at startup is cheap.
-- **v1 (download):** the full file is close to or over karoo-ext's 100 kB HTTP
-  body limit even gzipped. Plan for gzip plus one of: per-segment files, deltas
-  since a version (the v2 `GET /status?since=` design), or direct HTTP over Wi-Fi
-  for the full file. `export-cli` prints both sizes on every run so we see where
-  real routes land.
+- This is fine for Wi-Fi with OkHttp, far beyond `MakeHttpRequest`'s 100 kB, and
+  well under Cloudflare Pages' 25 MiB per-file limit
+  ([limits](https://developers.cloudflare.com/pages/platform/limits/)).
+- The extension should stream the download to disk and parse once at load. A
+  10 MiB JSON parse on the Karoo should be measured before the field test. If it
+  is slow, index the hours separately (a schema change, which goes through the
+  Decisions log).
+- `export-cli` prints raw and gzipped size on every run.
 
-## v0 contract (what the extension implements)
+## Hosting
 
-### Location
-
-```
-/sdcard/Android/data/<applicationId>/files/routes/
-```
-
-In Kotlin: `context.getExternalFilesDir("routes")`. Call it once at startup
-(e.g. in the extension service's `onCreate` and in the main activity): that
-creates the folder so adb can write into it. The sideload scripts refuse to
-push if `files/` doesn't exist yet, because on Android 11+ a folder created by
-the shell user under `Android/data/` may not be readable by the app.
-
-Provisional applicationId: `io.github.dstnc.pietown` (`DEFAULT_PACKAGE` in
-`tools/prep/src/export.ts`; scripts take `-Package` / `-p`). Change it in both
-places when the Android project is created.
-
-Files there are deleted when the extension is **uninstalled** (an update that
-keeps the signing key does not delete them). After reinstalling, push again.
-
-### File names
-
-```
-<routeId>.v<version>.json        e.g. tour-divide-2027.v3.json
-```
-
-- `routeId`: `^[a-z0-9][a-z0-9-]*$`; `version`: positive integer, no leading
-  zeros. Regex: `^([a-z0-9][a-z0-9-]*)\.v([1-9][0-9]{0,8})\.json$`.
-- Contents: compact UTF-8 JSON exactly as in PLAN §6, newline-terminated.
-- Anything else in the folder (`*.tmp`, `*.json.gz`, notes) is ignored. The
-  scripts push to `<name>.tmp` and then `mv` it into place, so a file with the
-  final name is always complete.
-
-### Choosing a file
-
-For a given `routeId` (from route matching, PLAN §4.1):
-
-1. List the folder; keep names matching the regex with that `routeId`.
-2. Try them from the highest version down. Parse and validate each; the first
-   one that passes wins.
-3. A file is valid if it passes the same checks as the prep tool
-   (`validateRouteData` in `tools/prep/src/export.ts`): §6 fields and types,
-   `timezoneStrategy == "per-poi"`, unique POI ids, POIs sorted by `routeMile`,
-   **and** its `routeId`/`version` equal those in its file name.
-4. If none is valid, behave as "no data for this route" and say so on screen.
-   Never crash on a bad file.
-
-`pickNewest()` in `tools/prep/src/export.ts` is the reference implementation,
-with tests in `tools/prep/test/export.test.ts`; port those cases to the Kotlin
-unit tests. Unknown JSON keys must be ignored (`Json { ignoreUnknownKeys = true }`)
-so the schema can grow; the prep tool warns about them.
-
-Rescan the folder when the extension starts and when a ride/route is loaded;
-no file watcher needed for v0. The scripts keep the newest 2 versions per
-route by default (`--keep` / `-Keep`), so a bad push can be undone by deleting
-the newest file.
-
-Sketch:
-
-```kotlin
-val FILE_RE = Regex("""^([a-z0-9][a-z0-9-]*)\.v([1-9][0-9]{0,8})\.json$""")
-
-fun loadRoute(context: Context, routeId: String): RouteData? {
-    val dir = context.getExternalFilesDir("routes") ?: return null
-    return dir.listFiles().orEmpty()
-        .mapNotNull { f -> FILE_RE.matchEntire(f.name)?.let { m -> Triple(f, m.groupValues[1], m.groupValues[2].toInt()) } }
-        .filter { (_, id, _) -> id == routeId }
-        .sortedByDescending { (_, _, v) -> v }
-        .firstNotNullOfOrNull { (f, _, v) ->
-            runCatching { json.decodeFromString<RouteData>(f.readText()) }.getOrNull()
-                ?.takeIf { it.routeId == routeId && it.version == v && it.isValid() }
-        }
-}
-```
-
-## Owner workflow (v0)
+Any static host works. The default is Cloudflare Pages: free and scales to zero,
+and the v2 backend lives there too. The prep tool writes the whole site:
 
 ```sh
 cd tools/prep
 npm run prep -- --gpx ~/routes/tour-divide.gpx --route-id tour-divide-2027   # → out/tour-divide-2027.json
-# edit hours etc. in out/tour-divide-2027.json if needed
+node --experimental-strip-types --no-warnings src/export-cli.ts out/tour-divide-2027.json --publish-dir out/site
+npx wrangler pages deploy out/site --project-name <project>                  # or drag-and-drop out/site in the dashboard
+```
+
+Layout (`publishPaths()`, `pagesHeaders()` in `tools/prep/src/export.ts`):
+
+```
+<base>/_headers
+<base>/<routeId>/latest.json                 manifest, revalidated on every request
+<base>/<routeId>/<routeId>.v<version>.json   route file, immutable
+```
+
+`latest.json` (`buildLatestManifest()` / `validateLatestManifest()`):
+
+```json
+{
+  "routeId": "tour-divide-2027",
+  "version": 7,
+  "generatedAt": "2027-05-20T00:00:00Z",
+  "file": "tour-divide-2027.v7.json",
+  "bytes": 5871234,
+  "sha256": "…64 hex…"
+}
+```
+
+- `file` is relative to the manifest URL. It must be exactly
+  `<routeId>.v<version>.json` for the manifest's own routeId and version, so a
+  manifest can't point outside the route folder or at a mismatched file.
+- `bytes` and `sha256` describe the **decoded** file. That is what lands on disk
+  after the HTTP client has undone transfer compression.
+- **Caching:** route files never change once published. `export-cli
+  --publish-dir` refuses to overwrite a published version with different
+  contents, so `Cache-Control: public, max-age=31536000, immutable` is safe.
+  `latest.json` is `no-cache`, so a new version shows up at once. Pages allows one
+  `*` per `_headers` pattern, so the file uses a broad `/*` rule plus a
+  `/*/latest.json` rule that detaches (`! Cache-Control`) and replaces the
+  header ([Pages headers](https://developers.cloudflare.com/pages/configuration/headers/)).
+- **Content type and compression:** Pages serves `.json` as `application/json`.
+  Cloudflare compresses `application/json` by default, choosing gzip, Brotli or
+  Zstandard from the client's `Accept-Encoding`
+  ([compression](https://developers.cloudflare.com/speed/optimization/content/compression/)).
+  OkHttp adds `Accept-Encoding: gzip` by itself and transparently decompresses
+  ([explainer](https://alexhilton.github.io/blog/2025/02/25/understanding-okhttp-gzip-compression)),
+  so we upload plain JSON and get gzip on the wire. Don't set `Accept-Encoding`
+  by hand, or OkHttp stops decompressing.
+- **HTTPS only.** Android blocks cleartext HTTP by default for modern target SDKs.
+- R2 with a public bucket works the same: upload the same tree and set
+  `Cache-Control` per object.
+
+## Extension contract
+
+### Location and names
+
+- Folder: `context.getExternalFilesDir("routes")`, which is
+  `/sdcard/Android/data/<applicationId>/files/routes/`. Call it at startup so the
+  folder exists (adb needs it too).
+- Provisional applicationId: `io.github.dstnc.pietown` (`DEFAULT_PACKAGE` in
+  `export.ts`; the scripts take `-Package` / `-p`).
+- File name: `<routeId>.v<version>.json`. The regex is
+  `^([a-z0-9][a-z0-9-]*)\.v([1-9][0-9]{0,8})\.json$`.
+- Writers (downloader, adb scripts) write `<name>.tmp` and rename it into place,
+  so a file with the final name is always complete. Everything else in the
+  folder is ignored.
+- Files are deleted when the extension is **uninstalled**. Updates keep them.
+
+### Choosing a file
+
+For a given `routeId`, the extension:
+
+1. lists the folder and keeps the names matching the regex for that routeId;
+2. tries them from the highest version down, parsing and validating each, and
+   uses the first valid one;
+3. counts a file as valid only if it passes the prep tool's checks
+   (`validateRouteData`): §6 fields and types, `timezoneStrategy == "per-poi"`,
+   unique POI ids, sorted by `routeMile`, **and** a `routeId`/`version` that
+   matches its file name;
+4. shows "no data for this route" if no file is valid, and never crashes.
+
+`pickNewest()` in `export.ts` is the reference implementation; port its tests.
+Ignore unknown JSON keys (`Json { ignoreUnknownKeys = true }`). Rescan at
+startup, after a download, and when a route is loaded. Keep the newest 2 valid
+versions per route and delete older ones.
+
+### Downloading (rider path)
+
+Use OkHttp (or `HttpURLConnection`) in the extension's own process. The manifest
+needs `INTERNET` and `ACCESS_NETWORK_STATE`. Download only when the active
+network is Wi-Fi (`NetworkCapabilities.TRANSPORT_WIFI`), and never block
+anything on it.
+
+1. `GET <base>/<routeId>/latest.json`. Reject it if `validateLatestManifest`
+   would fail or its routeId differs from the one requested.
+2. If `manifest.version` ≤ the newest valid local version, stop: already up to date.
+3. `GET <base>/<routeId>/<manifest.file>`, streamed to `routes/<file>.tmp`.
+4. Check the byte count and SHA-256 against the manifest, then parse and validate
+   (rule 3 above). On any failure delete the `.tmp` and keep the current file.
+5. Rename `.tmp` to `<file>`, prune old versions, and rescan.
+
+Show the result in the UI: "Tour Divide 2027 v7, downloaded 2027-06-10", or the
+error. Trigger it from a "Check for updates" button, and optionally
+automatically when the extension starts on Wi-Fi.
+
+Sketch:
+
+```kotlin
+suspend fun update(client: OkHttpClient, base: HttpUrl, routeId: String, dir: File): Int {
+    val mUrl = base.newBuilder().addPathSegment(routeId).addPathSegment("latest.json").build()
+    val m = json.decodeFromString<LatestManifest>(client.getString(mUrl)).also { it.requireValid(routeId) }
+    val local = newestValidVersion(dir, routeId) ?: 0
+    if (m.version <= local) return local
+    val tmp = File(dir, "${m.file}.tmp")
+    try {
+        client.download(mUrl.resolve(m.file)!!, tmp)          // stream body to disk
+        check(tmp.length() == m.bytes && tmp.sha256() == m.sha256) { "checksum mismatch" }
+        checkNotNull(parseAndValidate(tmp, routeId, m.version)) { "invalid route data" }
+        check(tmp.renameTo(File(dir, m.file))) { "rename failed" }
+    } finally {
+        tmp.delete()                                           // no-op after a successful rename
+    }
+    pruneOld(dir, routeId, keep = 2)
+    return m.version
+}
+```
+
+### Developer path (adb)
+
+```sh
 ./scripts/sideload.sh out/tour-divide-2027.json            # macOS/Linux
-.\scripts\sideload.ps1 out\tour-divide-2027.json           # Windows (PowerShell)
+.\scripts\sideload.ps1 out\tour-divide-2027.json           # Windows
 ```
 
 The scripts:
+- validate and stage the file with `export-cli.ts`;
+- find adb (`$ADB`, `PATH`, the Android Studio SDK);
+- check the device, the package, and that `files/` exists ("open the
+  extension once" if it doesn't; on Android 11+ a folder the shell creates may
+  not be readable by the app);
+- push to `.tmp`, `mv` it into place, and verify size and SHA-256;
+- keep the newest 2 versions.
 
-1. validate and stage the file with `src/export-cli.ts` (writes
-   `out/device/<routeId>.v<version>.json`, compact) — an invalid file never
-   reaches the device;
-2. find adb (`$ADB`, `PATH`, then the Android Studio SDK folder, e.g.
-   `%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe`), check there is one
-   authorized device, print its model and API level, and check the extension is
-   installed and its `files/` folder exists;
-3. push to `<name>.tmp`, `mv` into place, verify size and SHA-256 (size only if
-   the device has no `sha256sum`);
-4. delete older versions beyond `--keep` (default 2) and list the folder.
+The extension can't tell a sideloaded file from a downloaded one.
 
-Re-running the prep tool bumps `version`, so the new file never overwrites the
-one the extension is using; the extension switches on its next rescan.
+## Open question: how the rider picks a route / URL
 
-## v1: download when online
+Typing a URL on the Karoo is awkward, so this is left open. Options:
 
-Same folder, same names, same selection rule; the download is just another
-writer:
+1. **Baked-in base URL + routeId picker.** The APK ships with the project's
+   Pages URL. The extension fetches a small `<base>/index.json` (a list of
+   `{routeId, name}`; not built yet) and the rider picks from a list. Simplest
+   for riders, but it ties riders to routes we publish. A build flavor or a
+   hidden setting can override the base for testing.
+2. **Settings screen with a text field** for the base URL or route URL,
+   prefilled with the default. Flexible but fiddly on the Karoo keyboard.
+3. **QR code** on a web page or the prep report. As far as we know the Karoo has
+   no camera, so the phone would have to scan it and hand the URL over. The
+   Companion App only passes APKs today, so this needs a way we don't have yet
+   (unverified; check before choosing).
+4. **Route matching picks it automatically.** Once a route is loaded on the Karoo
+   (PLAN §4.1), match its name or geometry against `index.json`. This pairs with
+   option 1.
 
-- The extension knows a URL per route (e.g. `https://<pages-host>/routes/<routeId>/latest.json`
-  → `{ "version": 7, "url": ".../tour-divide-2027.v7.json.gz", "sha256": "…" }`).
-- When a connection is available (`MakeHttpRequest` with `waitForConnection = true`
-  is a natural fit), fetch the small `latest.json`; if its version is higher
-  than the newest valid local file, download, verify, write `<name>.tmp`, rename.
-- Never block the ride on it: the newest local file stays in use until a newer
-  one is complete and valid.
-- Open point: full-file size vs the 100 kB HTTP limit (see above).
+The download code doesn't depend on the choice: everything above takes a base
+URL and a routeId.

@@ -1,9 +1,11 @@
 <#
 .SYNOPSIS
-  Push a route data JSON onto a Karoo over adb (USB debugging on).
+  DEVELOPER TOOL: push a route data JSON onto a Karoo over adb (USB debugging on).
 
 .DESCRIPTION
-  Contract with the extension: docs/route-delivery.md.
+  Riders get route data by Wi-Fi download (export-cli.ts --publish-dir + static
+  host). This puts the same file in the same folder without a server, for
+  development and testing. Contract with the extension: docs/route-delivery.md.
 
   Steps: validate + stage (src/export-cli.ts) -> check device and package ->
   push to <name>.tmp -> mv into place (the extension never sees a partial

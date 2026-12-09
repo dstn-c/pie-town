@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Push a route data JSON onto a Karoo over adb (USB debugging on).
-# Contract with the extension: docs/route-delivery.md.
+# DEVELOPER TOOL: push a route data JSON onto a Karoo over adb (USB debugging on).
+# Riders get route data by Wi-Fi download (export-cli.ts --publish-dir + static
+# host); this puts the same file in the same folder without a server, for
+# development and testing. Contract with the extension: docs/route-delivery.md.
 #
 #   scripts/sideload.sh out/tour-divide-2027.json [-p <package>] [-s <serial>] [--keep N]
 #
@@ -23,7 +25,7 @@ keep=2
 force_mkdir=0
 src=""
 
-usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,17p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 die() { echo "Error: $*" >&2; exit 1; }
 
 while [[ $# -gt 0 ]]; do

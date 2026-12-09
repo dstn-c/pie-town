@@ -1,9 +1,11 @@
-// Export: validate route data against docs/PLAN.md §6 and prepare the file that
-// goes onto the Karoo. Pure functions apart from gzip size measurement.
+// Export: validate route data against docs/PLAN.md §6 and prepare the files
+// the extension downloads (route file + `latest.json` manifest). Pure functions
+// apart from hashing and gzip size measurement.
 //
 // Delivery contract with the extension: docs/route-delivery.md. If you change
 // a constant or rule here, change that document (and the Kotlin side) too.
 
+import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import type { Category, HoursSource, RouteData } from "./schema.ts";
 
@@ -148,7 +150,9 @@ export interface ExportResult {
   fileName: string;
   text: string;
   bytes: number;
-  /** Size if gzipped, for planning the v1 download (karoo-ext HTTP bodies are capped at 100 kB). */
+  /** Lowercase hex SHA-256 of `text` as UTF-8 (what the extension checks after download). */
+  sha256: string;
+  /** Size on the wire if the host gzips it. */
   gzipBytes: number;
   warnings: string[];
 }
@@ -164,6 +168,7 @@ export function prepareExport(data: unknown, opts: { compact?: boolean } = {}): 
     fileName: deviceFileName(rd.routeId, rd.version),
     text,
     bytes: buf.length,
+    sha256: createHash("sha256").update(buf).digest("hex"),
     gzipBytes: gzipSync(buf, { level: 9 }).length,
     warnings,
   };
@@ -193,4 +198,78 @@ export function pickNewest(candidates: DeviceCandidate[], routeId: string): Devi
     if (!best || d.version > best.version) best = { c, version: d.version };
   }
   return best?.c ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Hosting layout (docs/route-delivery.md, "Hosting"):
+//   <base>/<routeId>/latest.json          small manifest, not cached
+//   <base>/<routeId>/<routeId>.v<N>.json  immutable route file
+// ---------------------------------------------------------------------------
+
+export const MANIFEST_NAME = "latest.json";
+
+export interface LatestManifest {
+  routeId: string;
+  version: number;
+  generatedAt: string;
+  /** Route file name, relative to the manifest URL. Always `<routeId>.v<version>.json`. */
+  file: string;
+  /** Size in bytes of the decoded (uncompressed) file. */
+  bytes: number;
+  sha256: string;
+}
+
+const MANIFEST_KEYS = ["routeId", "version", "generatedAt", "file", "bytes", "sha256"];
+
+export function buildLatestManifest(data: RouteData, exp: ExportResult): LatestManifest {
+  return {
+    routeId: data.routeId,
+    version: data.version,
+    generatedAt: data.generatedAt,
+    file: exp.fileName,
+    bytes: exp.bytes,
+    sha256: exp.sha256,
+  };
+}
+
+/** Errors in a downloaded `latest.json`; the extension ignores the manifest if any. Unknown keys are allowed. */
+export function validateLatestManifest(m: unknown): string[] {
+  if (!isObj(m)) return ["manifest: expected an object"];
+  const errors: string[] = [];
+  for (const k of MANIFEST_KEYS) if (!(k in m)) errors.push(`manifest: missing "${k}"`);
+  if (errors.length) return errors;
+  if (typeof m.routeId !== "string" || !ROUTE_ID_RE.test(m.routeId)) errors.push("manifest: bad routeId");
+  if (!Number.isInteger(m.version) || (m.version as number) < 1) errors.push("manifest: bad version");
+  if (typeof m.generatedAt !== "string" || !GENERATED_AT_RE.test(m.generatedAt)) errors.push("manifest: bad generatedAt");
+  const name = typeof m.file === "string" ? parseDeviceFileName(m.file) : null;
+  if (!name || name.routeId !== m.routeId || name.version !== m.version)
+    errors.push("manifest: file must be <routeId>.v<version>.json for the same routeId and version");
+  if (!Number.isInteger(m.bytes) || (m.bytes as number) <= 0) errors.push("manifest: bad bytes");
+  if (typeof m.sha256 !== "string" || !/^[0-9a-f]{64}$/.test(m.sha256)) errors.push("manifest: bad sha256");
+  return errors;
+}
+
+/** Paths relative to the site root for one route's published files. */
+export function publishPaths(routeId: string, fileName: string): { manifest: string; file: string } {
+  return { manifest: `${routeId}/${MANIFEST_NAME}`, file: `${routeId}/${fileName}` };
+}
+
+/**
+ * Cloudflare Pages `_headers` for the site root. Versioned route files are
+ * immutable (a version number is never reused); `latest.json` is revalidated
+ * on every request. Pages allows one `*` per pattern, so the broad rule comes
+ * first and the manifest rule detaches and replaces its Cache-Control.
+ * Content-Type comes from the `.json` extension, and the CDN compresses JSON
+ * for clients that send Accept-Encoding.
+ */
+export function pagesHeaders(): string {
+  return [
+    "/*",
+    "  Cache-Control: public, max-age=31536000, immutable",
+    "",
+    "/*/latest.json",
+    "  ! Cache-Control",
+    "  Cache-Control: no-cache",
+    "",
+  ].join("\n");
 }

@@ -5,15 +5,20 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { createHash } from "node:crypto";
 import {
   assertValidRouteData,
+  buildLatestManifest,
   deviceFileName,
   deviceRoutesDir,
   parseDeviceFileName,
+  pagesHeaders,
   pickNewest,
   prepareExport,
+  publishPaths,
   RouteDataError,
   serializeRouteData,
+  validateLatestManifest,
   validateRouteData,
 } from "../src/export.ts";
 import type { Poi, RouteData } from "../src/schema.ts";
@@ -151,6 +156,7 @@ test("prepareExport returns name, sizes and warnings; rejects invalid data", () 
   assert.equal(exp.fileName, "tour-divide-2027.v3.json");
   assert.equal(exp.bytes, Buffer.byteLength(exp.text));
   assert.ok(exp.gzipBytes > 0 && exp.gzipBytes < exp.bytes);
+  assert.equal(exp.sha256, createHash("sha256").update(exp.text).digest("hex"));
   assert.deepEqual(exp.warnings, []);
   assert.throws(() => prepareExport(route({ timezoneStrategy: "x" as "per-poi" })), RouteDataError);
 });
@@ -169,6 +175,40 @@ test("pickNewest: highest valid version whose name matches its contents", () => 
   assert.equal(pickNewest([v3, v2], "td"), v3);
   assert.equal(pickNewest([v4broken, other], "td"), null);
   assert.equal(pickNewest([], "td"), null);
+});
+
+test("latest.json manifest: built from the export, validated strictly", () => {
+  const d = route();
+  const exp = prepareExport(d, { compact: true });
+  const m = buildLatestManifest(d, exp);
+  assert.deepEqual(m, {
+    routeId: "tour-divide-2027",
+    version: 3,
+    generatedAt: "2027-05-20T00:00:00Z",
+    file: "tour-divide-2027.v3.json",
+    bytes: exp.bytes,
+    sha256: exp.sha256,
+  });
+  assert.deepEqual(validateLatestManifest(m), []);
+  assert.deepEqual(validateLatestManifest({ ...m, extra: true }), [], "unknown keys allowed");
+  assert.deepEqual(validateLatestManifest([]), ["manifest: expected an object"]);
+  const { sha256: _s, ...noSha } = m;
+  assert.deepEqual(validateLatestManifest(noSha), ['manifest: missing "sha256"']);
+  assert.match(validateLatestManifest({ ...m, file: "tour-divide-2027.v4.json" })[0], /file must be/);
+  assert.match(validateLatestManifest({ ...m, file: "../evil.v3.json" })[0], /file must be/);
+  assert.match(validateLatestManifest({ ...m, file: "https://x/tour-divide-2027.v3.json" })[0], /file must be/);
+  assert.match(validateLatestManifest({ ...m, sha256: "ABC" })[0], /sha256/);
+  assert.match(validateLatestManifest({ ...m, bytes: 0 })[0], /bytes/);
+  assert.match(validateLatestManifest({ ...m, version: 0, file: "tour-divide-2027.v0.json" })[0], /version/);
+});
+
+test("publish layout and Pages headers", () => {
+  assert.deepEqual(publishPaths("td", "td.v4.json"), { manifest: "td/latest.json", file: "td/td.v4.json" });
+  const h = pagesHeaders();
+  for (const line of h.split("\n").filter((l) => l.startsWith("/")))
+    assert.ok((line.match(/\*/g) ?? []).length <= 1, `one splat per pattern: ${line}`);
+  assert.match(h, /\/\*\/latest\.json\n  ! Cache-Control\n  Cache-Control: no-cache/);
+  assert.match(h, /immutable/);
 });
 
 test("export-cli validates and stages the device file", () => {
@@ -194,4 +234,30 @@ test("export-cli validates and stages the device file", () => {
   const bad = join(dir, "bad.json");
   writeFileSync(bad, JSON.stringify(route({ version: 0 })));
   assert.throws(() => run([bad, "--check"]), (e: { status?: number; stderr?: string }) => e.status === 1 && /version/.test(e.stderr ?? ""));
+});
+
+test("export-cli --publish-dir writes route file, manifest and _headers; refuses version reuse", () => {
+  const dir = mkdtempSync(join(tmpdir(), "pie-town-publish-"));
+  const cli = fileURLToPath(new URL("../src/export-cli.ts", import.meta.url));
+  const run = (args: string[]) =>
+    execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", cli, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  const site = join(dir, "site");
+  const src = join(dir, "td.json");
+  writeFileSync(src, serializeRouteData(route({ routeId: "td", version: 5 })));
+
+  assert.equal(run([src, "--publish-dir", site]).trim(), join(site, "td", "latest.json"));
+  const file = readFileSync(join(site, "td", "td.v5.json"), "utf8");
+  const manifest = JSON.parse(readFileSync(join(site, "td", "latest.json"), "utf8"));
+  assert.deepEqual(validateLatestManifest(manifest), []);
+  assert.equal(manifest.file, "td.v5.json");
+  assert.equal(manifest.sha256, createHash("sha256").update(file).digest("hex"));
+  assert.equal(manifest.bytes, Buffer.byteLength(file));
+  assert.equal(readFileSync(join(site, "_headers"), "utf8"), pagesHeaders());
+
+  run([src, "--publish-dir", site]); // same contents again: fine
+  writeFileSync(src, serializeRouteData(route({ routeId: "td", version: 5, generatedAt: "2027-05-21T00:00:00Z" })));
+  assert.throws(() => run([src, "--publish-dir", site]), (e: { status?: number; stderr?: string }) => e.status === 1 && /bump the version/.test(e.stderr ?? ""));
 });
