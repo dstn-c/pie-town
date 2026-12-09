@@ -36,5 +36,8 @@ export interface RouteData {
   /** `[start, end)` in UTC epoch minutes that `open`/`openUnknown` cover; outside it → Unknown.
    *  Absent when the prep ran without `--race-start`. */
   hoursWindow?: [number, number];
+  /** Absolute https URL of this route's `latest.json`; the Karoo checks it for newer versions.
+   *  Absent unless the prep ran with `--update-base`. */
+  updateUrl?: string;
   pois: Poi[];
 }

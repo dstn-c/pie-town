@@ -267,3 +267,20 @@ Typing a URL on the Karoo is awkward, so this is left open. Options:
 
 The download code doesn't depend on the choice: everything above takes a base
 URL and a routeId.
+
+
+## Update URL in the route file (decided 2026-12-09)
+
+The route file names its own manifest: `"updateUrl": "<base>/<routeId>/latest.json"`
+(prep `--update-base <base>`). The first copy reaches the Karoo once (adb push today, a
+picker later); from then on the extension keeps it current:
+
+- It checks `updateUrl` at start, every 30 min, and on demand from the status screen,
+  whenever there is a connection. The manifest goes through karoo-ext `MakeHttpRequest`
+  (Wi-Fi or the phone over BT).
+- A newer version under 90 kB goes the same way, so it can arrive mid-ride over the phone.
+  Bigger files use the app's own HTTP client and need Wi-Fi.
+- Downloads go to `files/routes/<name>.tmp`, are checked (bytes, SHA-256, parse,
+  routeId/version) and renamed; the two newest versions are kept.
+- Active file: the routeId of the most recently written file (so a new `adb push` switches
+  routes), at its highest version.

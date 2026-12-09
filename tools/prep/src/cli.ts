@@ -6,6 +6,7 @@
 //                   [--overpass-url URL] [--cache-dir .cache/overpass] [--offline]
 //                   [--community sheet.csv ...] [--overrides calls.csv] [--checklist file.csv]
 //                   [--race-start YYYY-MM-DD [--race-days N]]
+//                   [--update-base https://host/path]  (Karoo checks <base>/<route-id>/latest.json)
 
 import { copyFile, readFile, writeFile, mkdir } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
@@ -43,6 +44,9 @@ const USAGE = `Usage: npm run prep -- --gpx <file> --route-id <id> [options]
                         resupply POIs (e.g. a RideWithGPS export with POIs); repeatable
   --overrides <file>    Your edits: a filled-in checklist CSV
   --checklist <file>    Phone-call checklist to write (default out/<route-id>.calls.csv)
+  --update-base <url>   Where the route will be published (export-cli --publish-dir, then
+                        upload). The Karoo checks <url>/<route-id>/latest.json for newer
+                        versions whenever it has a connection
   --race-start <date>   First ride day, YYYY-MM-DD. Precomputes each POI's hours into
                         UTC open/unknown spans for the race window (the Karoo needs these)
   --race-days <n>       Length of the window in days (default 45)
@@ -111,6 +115,7 @@ async function main(): Promise<void> {
       overrides: { type: "string" },
       checklist: { type: "string" },
       "race-start": { type: "string" },
+      "update-base": { type: "string" },
       "race-days": { type: "string", default: "45" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -218,6 +223,13 @@ async function main(): Promise<void> {
     for (const f of r.failed) console.error(`  ${f.id} ${f.name}: ${JSON.stringify(f.hours)}: ${f.error}`);
   } else {
     console.error("No --race-start: hours are not precomputed; the Karoo falls back to its simple parser (no holidays, seasons or sunrise).");
+  }
+
+  if (values["update-base"]) {
+    const base = values["update-base"].replace(/\/+$/, "");
+    if (!/^https:\/\/[^\s]+$/.test(base)) throw new Error(`--update-base must be an https:// URL, got ${values["update-base"]}`);
+    const { pois, ...head } = data;
+    data = { ...head, updateUrl: `${base}/${data.routeId}/latest.json`, pois }; // above the POI list, like hoursWindow
   }
 
   await mkdir(dirname(outPath), { recursive: true });

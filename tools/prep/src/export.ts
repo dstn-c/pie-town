@@ -20,7 +20,9 @@ export const DEVICE_FILE_RE = /^([a-z0-9][a-z0-9-]*)\.v([1-9][0-9]{0,8})\.json$/
 
 const CATEGORIES: ReadonlySet<Category> = new Set(["food", "water", "lodging", "bike"]);
 const HOURS_SOURCES: ReadonlySet<HoursSource> = new Set(["osm", "phone_call", "rider_report", "community_sheet"]);
-const TOP_KEYS = ["routeId", "version", "generatedAt", "timezoneStrategy", "pois"];
+const TOP_KEYS = ["routeId", "version", "generatedAt", "timezoneStrategy", "hoursWindow", "updateUrl", "pois"];
+/** Written only by some runs (hours spans with --race-start); never required. */
+const OPTIONAL_POI_KEYS = ["open", "openUnknown"];
 const POI_KEYS = [
   "id", "name", "category", "lat", "lon", "routeMile", "detourM", "tz",
   "hours", "hoursSource", "hoursVerifiedAt", "notes", "lastStatus",
@@ -73,6 +75,8 @@ export function validateRouteData(data: unknown): Validation {
   if (!isObj(data)) return { errors: ["root: expected an object"], warnings };
 
   for (const k of Object.keys(data)) if (!TOP_KEYS.includes(k)) warnings.push(`root: unknown key "${k}" (not in PLAN.md §6)`);
+  if ("updateUrl" in data && (typeof data.updateUrl !== "string" || !/^https:\/\/\S+\/latest\.json$/.test(data.updateUrl)))
+    errors.push("root: updateUrl must be an https URL ending in /latest.json");
   if (typeof data.routeId !== "string" || !ROUTE_ID_RE.test(data.routeId))
     err(`routeId: expected lowercase letters, digits and dashes, got ${JSON.stringify(data.routeId)}`);
   if (!Number.isInteger(data.version) || (data.version as number) < 1)
@@ -94,7 +98,7 @@ export function validateRouteData(data: unknown): Validation {
     if (!isObj(p)) return err(`${at}: expected an object`);
     const label = typeof p.id === "string" ? `${at} (${p.id})` : at;
 
-    for (const k of Object.keys(p)) if (!POI_KEYS.includes(k)) unknownPoiKeys.add(k);
+    for (const k of Object.keys(p)) if (!POI_KEYS.includes(k) && !OPTIONAL_POI_KEYS.includes(k)) unknownPoiKeys.add(k);
     for (const k of POI_KEYS) if (!(k in p)) err(`${label}: missing "${k}" (use null for unknown values)`);
 
     if (typeof p.id !== "string" || p.id === "") err(`${at}: id must be a non-empty string`);

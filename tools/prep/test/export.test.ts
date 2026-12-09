@@ -261,3 +261,19 @@ test("export-cli --publish-dir writes route file, manifest and _headers; refuses
   writeFileSync(src, serializeRouteData(route({ routeId: "td", version: 5, generatedAt: "2027-05-21T00:00:00Z" })));
   assert.throws(() => run([src, "--publish-dir", site]), (e: { status?: number; stderr?: string }) => e.status === 1 && /bump the version/.test(e.stderr ?? ""));
 });
+
+test("validateRouteData accepts hours spans and a well-formed updateUrl, rejects a bad one", () => {
+  const base = {
+    routeId: "fc-steamboat", version: 2, generatedAt: "2026-12-09T23:10:00Z", timezoneStrategy: "per-poi",
+    hoursWindow: [29421360, 29486880],
+    pois: [{
+      id: "osm:node/1", name: "Overland Foods", category: "food", lat: 40.58, lon: -105.08, routeMile: 1.7,
+      detourM: 113, tz: "America/Denver", hours: "Mo-Su 06:30-21:00", hoursSource: "osm", hoursVerifiedAt: null,
+      notes: null, lastStatus: null, open: [[29421750, 29422620]], openUnknown: [],
+    }],
+  };
+  const ok = validateRouteData({ ...base, updateUrl: "https://pietown.pages.dev/fc-steamboat/latest.json" });
+  assert.deepEqual(ok.errors, []);
+  assert.deepEqual(ok.warnings, []);
+  assert.ok(validateRouteData({ ...base, updateUrl: "http://insecure/latest.json" }).errors.some((e) => /updateUrl/.test(e)));
+});
