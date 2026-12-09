@@ -87,7 +87,10 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [~] Subscribe to `OnNavigationState` → loaded route + elevation polyline
   - [~] Handle known quirk: state delivered on subscribe, not pushed when nav starts later (karoo-ext issue #81)
 - [ ] Get distance-along-route / distance-to-destination
-- [ ] Match loaded Karoo route ↔ downloaded route data (by id or geometry)
+- [ ] Match loaded Karoo route ↔ downloaded route data (by id or geometry) — **decided: geometry, any route** (see Decisions 2026-12-09)
+  - [ ] Decode `NavigatingRoute.routePolyline` (precision 5) and place stops on it on the device (route mile + detour, out-and-back passes), same math as the prep tool's corridor step; port and share tests
+  - [ ] Fetch stops for the route's corridor (bbox / tiles around the polyline) instead of a per-route file; cache by stop id, works offline after
+  - [ ] Keep per-route files as an option for curated race lists (a list of stop ids on the shared data)
 - [ ] Study timklge's RouteGraph extension (open source) for POI/route handling patterns
 
 ### 4.2 ETA engine
@@ -145,6 +148,8 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] `POST /events` — batched stop events from devices (validate, dedupe, rate-limit)
 - [ ] `GET /status?route=&since=` — changed store status since timestamp
 - [ ] `GET /routes/:id` — full route data JSON
+- [ ] Stop store keyed by stop id (`osm:node/…`, `gpx:…`), not by route: hours, notes, closed flag, rider reports, versioned
+- [ ] `GET /stops?bbox=…` (or tiles) and `GET /stops/changes?since=<version>&ids=…|bbox=…` for small deltas
 - [ ] Admin: edit store hours / notes, mark closed, review flagged reports
 
 ### 5.4 Tracker ingestion
@@ -195,7 +200,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] Project name
 - [ ] Prep tool: CLI script first, or web app from the start?
 - [ ] How does extension receive route JSON in v0 (sideload file vs. URL download)?
-- [ ] Route matching: require using our GPX, or match any loaded route geometrically?
+- [x] Route matching: require using our GPX, or match any loaded route geometrically? → **Any route, matched geometrically on the device** (Decisions 2026-12-09)
 - [ ] Pace model: simple rolling average vs. something smarter (fatigue, night riding)
 - [ ] Tour Divide rules check (self-support) — is using this tool OK?
 - [ ] Monetization: free / donation / paid phone-verification for popular routes?
@@ -213,6 +218,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | v0 on-device delivery for development: `adb push` to `/sdcard/Android/data/dev.pietown/files/route.json`; the extension reloads when the file's mtime changes. Position = `routeDistance − DISTANCE_TO_DESTINATION` while that stream has a value; off route the position is held and no pace samples are taken. Pace elevation = Karoo cumulative `ELEVATION_GAIN`. While no route is known, `OnNavigationState` is re-subscribed every 15 s (karoo-ext #81) | Simplest path to a field test; Wi-Fi download (PR #18) comes next |
 | 2026-12-09 | First install on a Karoo 3 (k24): `:app` built in Android Studio with no code changes; route file pushed with adb and loaded (1,262 POIs, hours window Jun 11 – Jul 26). Android Studio must open `karoo/` (not `karoo/app`) and needs a Gradle JDK of 17–23 (Gradle 8.13 rejects JDK 25) | Recorded so the next setup is quick; on-route field test still to do |
 | 2026-12-09 | Route updates: the route file carries `updateUrl` (prep `--update-base`); the extension checks that `latest.json` at start, every 30 min and on demand, whenever connected. Manifest and route files ≤ 90 kB via karoo-ext `MakeHttpRequest` (Wi-Fi or phone); larger files via the app's own HTTP client (Wi-Fi). Download → `.tmp` → verify bytes / SHA-256 / parse / routeId+version → rename into `files/routes/`; keep 2 versions. Active file = routeId of the most recently written file, highest version | Answers the open "how does the rider pick the URL" question from PR #18 for v0/v1: push once, then self-updating. Small files can update mid-ride over the phone |
+| 2026-12-09 | **Stops are shared data, matched to any route.** The server keeps stops by id and area (hours, notes, closed flag, rider reports); the Karoo places them on whatever route it is navigating using `routePolyline`, and pulls changes for the stops it holds. Per-route files stay for curated race lists and for v0 until on-device matching lands | Riders use their own routes; phone-call edits and rider reports should reach everyone passing a stop, not one route file. Answers §7 "route matching" |
 
 ---
 
