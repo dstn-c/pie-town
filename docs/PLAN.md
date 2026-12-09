@@ -24,6 +24,7 @@
 Goal: prove the core field is useful on a real long ride.
 
 - [~] Prep script: GPX → OSM POIs along route → editable hours → JSON
+- [ ] Host route JSON (static file host, e.g. Cloudflare Pages / R2) and download it over Wi-Fi in the extension — moved from v1 (see Decisions log)
 - [ ] Karoo extension reads JSON, computes ETA + open/closed per POI
 - [ ] Data field: next open food / next open water
 - [ ] Full-screen "resupply ahead" view (list)
@@ -32,7 +33,7 @@ Goal: prove the core field is useful on a real long ride.
 ### v1 — Static hosted data file (still no server code)
 Goal: "live-ish" updates via a curated file.
 
-- [ ] Host route JSON on Cloudflare Pages / R2
+- [-] Host route JSON on Cloudflare Pages / R2 — moved to v0
 - [ ] Extension checks for newer version when online
 - [ ] Manual curation workflow (edit file → publish)
 
@@ -65,6 +66,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 
 ### 3.3 Hours
 - [~] Parse OSM `opening_hours` (use an open-source parser) — validation via `opening_hours.js` wired in; not yet run against the real library
+- [ ] Expand hours into UTC open/unknown intervals for a race date window (`opening_hours.js`, evaluated in each POI's tz); extend the §6 schema
 - [x] Flag POIs with missing hours
 - [~] Manual editing UI for hours (incl. seasonal hours for race dates) — v0: edit the checklist CSV and pass it back with `--overrides` (OSM syntax covers seasonal hours); a real UI later
 - [x] Notes field (cash only, closed Mondays, permanently closed, etc.)
@@ -75,7 +77,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ### 3.4 Export
 - [x] Route data JSON (schema below)
 - [x] Versioning (route id + version + generated_at)
-- [ ] Load onto Karoo (sideload / download via extension)
+- [~] Load onto Karoo (sideload / download via extension) — prep side and delivery docs in PR #18; extension side to do
 
 ---
 
@@ -84,21 +86,21 @@ Goal: automatic updates from riders ahead + tracker feeds.
 ### 4.1 Platform / SDK
 - [ ] Project setup on karoo-ext (reuse Effort Fields setup)
 - [ ] Subscribe to `OnNavigationState` → loaded route + elevation polyline
-  - [ ] Handle known quirk: state delivered on subscribe, not pushed when nav starts later (karoo-ext issue #81)
-- [ ] Get distance-along-route / distance-to-destination
-- [ ] Match loaded Karoo route ↔ downloaded route data (by id or geometry)
-- [ ] Study timklge's RouteGraph extension (open source) for POI/route handling patterns
+  - [ ] Handle known quirk: state delivered on subscribe, not pushed when nav starts later (karoo-ext issue #81) — workaround known (see Decisions log)
+- [~] Get distance-along-route / distance-to-destination — approach decided; `RouteDistanceTracker` drafted in PR #17
+- [ ] Match loaded Karoo route ↔ downloaded route data (by id or geometry) — no route id exposed; match by name + length + geometry
+- [x] Study timklge's RouteGraph extension (open source) for POI/route handling patterns — `docs/research/karoo-side.md` (PR #16)
 
 ### 4.2 ETA engine
-- [ ] Rolling moving pace (configurable window, e.g., last 30–60 min moving)
-- [ ] Climbing-aware ETA (adjust for remaining elevation gain to POI)
-- [ ] Optional planned stop/sleep time adjustment
-- [ ] Time zone handling (routes cross zones — Divide does)
+- [~] Rolling moving pace (configurable window, e.g., last 30–60 min moving) — drafted in PR #17, uncompiled
+- [~] Climbing-aware ETA (adjust for remaining elevation gain to POI) — drafted in PR #17, uncompiled
+- [~] Optional planned stop/sleep time adjustment — drafted in PR #17, uncompiled
+- [~] Time zone handling (routes can cross zones; the Divide stays mostly on Mountain time) — drafted in PR #17, uncompiled
 
 ### 4.3 Open/closed logic
-- [ ] Evaluate hours at ETA (date + weekday + seasonal)
-- [ ] Margin states: **Open** / **Tight** (closes within X min of ETA) / **Closed** / **Unknown**
-- [ ] Factor confidence/source into display
+- [~] Evaluate hours at ETA (date + weekday + seasonal) — interval lookup drafted in PR #17; seasonal comes from prep-side interval expansion
+- [~] Margin states: **Open** / **Tight** (closes within X min of ETA) / **Closed** / **Unknown** — drafted in PR #17, uncompiled
+- [~] Factor confidence/source into display — confidence score drafted in PR #17; display is UI work
 
 ### 4.4 UI
 - [ ] Data field: "Next open food" (name, distance, ETA, status)
@@ -193,12 +195,14 @@ Goal: automatic updates from riders ahead + tracker feeds.
 
 - [ ] Project name
 - [x] Prep tool: CLI script first, or web app from the start? → CLI first (see Decisions log)
-- [ ] How does extension receive route JSON in v0 (sideload file vs. URL download)?
-- [ ] Route matching: require using our GPX, or match any loaded route geometrically?
+- [x] How does extension receive route JSON in v0 (sideload file vs. URL download)? → Wi-Fi URL download; adb for development (see Decisions log)
+- [~] Route matching: require using our GPX, or match any loaded route geometrically? → Karoo exposes no route id; match by name + length, confirm by geometry
 - [ ] Pace model: simple rolling average vs. something smarter (fatigue, night riding)
 - [ ] Tour Divide rules check (self-support) — is using this tool OK?
 - [ ] Monetization: free / donation / paid phone-verification for popular routes?
-- [ ] Karoo 2 support, or Karoo 3 only?
+- [x] Karoo 2 support, or Karoo 3 only? → both (karoo-ext supports both)
+- [ ] How does the rider choose/enter the route download URL on the Karoo (default base URL + route picker, settings screen, QR)?
+- [ ] Race date window for hour intervals: CLI flag per run, or stored per route?
 
 ## 8. Decisions log
 
@@ -217,6 +221,16 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | Hours priority: overrides (default source `phone_call`) > community sheet (`community_sheet`) > OSM | Matches §5.5 weighting |
 | 2026-12-08 | Community sheets: loose column names; match = same category + name match within 2 km (or ±2 mi); unmatched rows become `sheet:<slug>` POIs (≤ 5 km from route, or placed at their mile); hours not in OSM syntax go to notes and the report, never into `hours` | The Karoo can only evaluate OSM syntax |
 | 2026-12-08 | Out-and-back pass detection uses only route within 1 km of the closest approach | A wide search radius (e.g. 5 km for sheet stores) would otherwise merge both passes |
+| 2026-12-08 | Pie Town stays a separate extension (not a RouteGraph fork or contribution). Reuse RouteGraph patterns with Apache-2.0 attribution: Flow wrappers, distance along route and reroute handling, POI snapping, approach-alert service, Glance views. Don't reuse its `OpeningHours.kt` | RouteGraph already has ETA and hours at POIs, but it has no curated or verified hours, confidence, or resupply framing (Tight, fallback). See `docs/research/karoo-side.md` |
+| 2026-12-08 | Hours on the Karoo: the prep tool precomputes each POI's `opening_hours` into UTC open/unknown intervals for a race date window, using `opening_hours.js` evaluated in the POI's tz. The raw string is kept for display. Outside the window → Unknown. No OSM parser on the device | JVM evaluators only parse, or miss PH/seasons, or are abandoned. Costs: bigger JSON, and a re-run if dates change. Schema extension to be added to §6 when built |
+| 2026-12-08 | v0 route delivery: the extension downloads the route JSON over Wi-Fi from a static host with its own HTTP client (e.g. OkHttp), validates it, then renames it into `files/routes/<routeId>.v<version>.json`. `adb push` to the same folder is for development only. Hosting moves from v1 to v0 | Companion App sideload is APK-only. karoo-ext `MakeHttpRequest` caps bodies at 100 KB, so it's kept for small v1/v2 updates. Download happens before the ride, so offline-first holds |
+| 2026-12-08 | Support Karoo 2 and Karoo 3 (karoo-ext 1.1.9, minSdk 26) | Hammerhead supports extensions on both. Test the #81 workaround on K2 |
+| 2026-12-08 | Route matching: `NavigatingRoute` has no route id → match by `name` + `routeDistance` tolerance, confirmed by geometry | |
+| 2026-12-08 | Distance along route = `routeDistance − DISTANCE_TO_DESTINATION` while on route with no rejoin; otherwise hold the last value. Reverse the polyline when `reversed` | RouteGraph pattern |
+| 2026-12-08 | karoo-ext #81 workaround: re-subscribe `OnNavigationState` when ON_ROUTE goes 0→1 | Issue open, no maintainer response |
+| 2026-12-08 | Karoo core logic is a standalone Kotlin/JVM module `karoo/core` (stdlib + java.time). The extension includes it via `includeBuild`. `HoursEvaluator` takes an opaque key, so the core doesn't depend on the schema field | PR #17 |
+| 2026-12-08 | ETA draft defaults: pace from the last 45 min of moving time; climbing at 600 m/h with no descent credit; 4 m/s fallback until 10 min of moving data. Tight = closes within 30 min of ETA. Unknown never counts as open. Confidence = source weight × age factor (phone_call > device/tracker > community_sheet > rider_report > osm) | Defaults to tune in the field test |
+| 2026-12-08 | Device file name `<routeId>.v<version>.json`, compact JSON. The extension uses the highest version that validates and matches its name. Writers write `.tmp` then rename | `pickNewest()` in `tools/prep/src/export.ts` (PR #18) is the reference |
 
 ---
 
