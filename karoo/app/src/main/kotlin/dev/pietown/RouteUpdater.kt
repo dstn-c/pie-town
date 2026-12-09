@@ -27,8 +27,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.time.Instant
 
-/** Last update check, for the status screen. */
-data class UpdateStatus(val at: Instant?, val message: String)
+/** Last update check, for the status screen. [busy] while a check or download is running. */
+data class UpdateStatus(val at: Instant?, val message: String, val busy: Boolean = false)
 
 /**
  * Keeps the active route file current (docs/route-delivery.md). The route file names its own
@@ -80,16 +80,20 @@ class RouteUpdater(
         lastUrl = manifestUrl
         val current = loaded.route.data
         Timber.i("Update check ($reason): $manifestUrl, have ${current.routeId} v${current.version}")
+        report("Checking for a newer version…", busy = true)
         try {
             val manifestBody = karooGet(manifestUrl)
             val manifest = RouteManifest.parse(String(manifestBody, Charsets.UTF_8))
             when (val d = RouteUpdates.decide(manifestUrl, manifest, current.routeId, current.version)) {
-                UpdateDecision.UpToDate -> report("Up to date (v${current.version})")
+                UpdateDecision.UpToDate -> report("Up to date: device v${current.version}, server v${manifest.version}")
                 is UpdateDecision.Ignore -> report("Ignored: ${d.reason}")
                 is UpdateDecision.Download -> {
+                    val kb = (manifest.bytes + 1023) / 1024
+                    report("Downloading v${manifest.version} ($kb KB, ${if (d.small) "Wi-Fi or phone" else "Wi-Fi"})…", busy = true)
                     val dir = RouteStore.routesDir(context)
                     val tmp = File(dir, "${manifest.file}.tmp")
                     if (d.small) tmp.writeBytes(karooGet(d.url)) else directGet(d.url, tmp)
+                    report("Checking v${manifest.version}…", busy = true)
                     try {
                         RouteUpdates.verify(tmp, manifest)
                     } catch (e: IllegalArgumentException) {
@@ -100,7 +104,7 @@ class RouteUpdater(
                     if (!tmp.renameTo(target)) error("couldn't save ${target.name}")
                     prune(dir, manifest.routeId)
                     RouteStore.refresh(context)
-                    report("Updated to v${manifest.version}")
+                    report("Updated: v${current.version} → v${manifest.version}")
                 }
             }
         } catch (e: Exception) {
@@ -158,9 +162,9 @@ class RouteUpdater(
             ?.forEach { (f, _) -> f.delete() }
     }
 
-    private fun report(message: String) {
+    private fun report(message: String, busy: Boolean = false) {
         Timber.i("Update: $message")
-        _status.value = UpdateStatus(Instant.now(), message)
+        _status.value = UpdateStatus(Instant.now(), message, busy)
     }
 
     companion object {

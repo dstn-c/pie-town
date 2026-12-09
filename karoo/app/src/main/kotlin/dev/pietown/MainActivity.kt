@@ -22,6 +22,19 @@ import java.time.format.DateTimeFormatter
 class MainActivity : Activity() {
 
     private lateinit var status: TextView
+    private lateinit var updateLine: TextView
+    private lateinit var check: Button
+    private var shownRoute: Any? = null
+
+    /** Polls the updater's status once a second while the screen is visible. */
+    private val ticker = object : Runnable {
+        override fun run() {
+            showUpdate()
+            // A finished download switches the route; reload the summary when it does.
+            if (!loading && RouteStore.state.value !== shownRoute) load()
+            updateLine.postDelayed(this, 1_000)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,11 +47,18 @@ class MainActivity : Activity() {
             text = "Reload route file"
             setOnClickListener { load(force = true) }
         }
-        val check = Button(this).apply {
+        updateLine = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setPadding(0, pad, 0, pad / 2)
+        }
+        check = Button(this).apply {
             text = "Check for update"
             setOnClickListener {
+                lastRequestMs = System.currentTimeMillis()
                 RouteUpdater.requestCheck()
-                status.postDelayed({ load() }, 5_000)
+                updateLine.text = "Updates: starting a check…"
+                isEnabled = false
             }
         }
         val column = LinearLayout(this).apply {
@@ -51,6 +71,7 @@ class MainActivity : Activity() {
                 gravity = Gravity.START
             })
             addView(status)
+            addView(updateLine)
             addView(reload)
             addView(check)
         }
@@ -63,16 +84,39 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         load()
+        updateLine.post(ticker)
     }
 
+    override fun onPause() {
+        updateLine.removeCallbacks(ticker)
+        super.onPause()
+    }
+
+    private fun showUpdate() {
+        val u = RouteUpdater.status.value
+        val time = u.at?.let { " · " + DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(it) } ?: ""
+        updateLine.text = "Updates: " + u.message + if (u.busy) "" else time
+        // Re-enable once the requested check has finished (or never started).
+        if (!u.busy && !check.isEnabled && u.at != null && u.at.toEpochMilli() > lastRequestMs) check.isEnabled = true
+        if (!check.isEnabled && System.currentTimeMillis() - lastRequestMs > 120_000) check.isEnabled = true
+    }
+
+    private var lastRequestMs = 0L
+
+    private var loading = false
+
     private fun load(force: Boolean = false) {
-        status.text = "Reading route file…"
+        loading = true
+        if (shownRoute == null || force) status.text = "Reading route file…"
         thread {
             RouteStore.refresh(applicationContext, force)
-            val update = RouteUpdater.status.value
-            val text = describe(RouteStore.state.value) + "\n\nUpdates: " + update.message +
-                (update.at?.let { " (" + DateTimeFormatter.ofPattern("MMM d HH:mm").withZone(ZoneId.systemDefault()).format(it) + ")" } ?: "")
-            runOnUiThread { status.text = text }
+            val state = RouteStore.state.value
+            val text = describe(state)
+            runOnUiThread {
+                status.text = text
+                shownRoute = state
+                loading = false
+            }
         }
     }
 
