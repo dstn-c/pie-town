@@ -4,7 +4,11 @@ package pietown.core.eta
 data class ProfilePoint(val distanceM: Double, val elevationM: Double)
 
 /**
- * Elevation along the route (e.g. from the Karoo navigation elevation polyline or the prep tool).
+ * Elevation along the whole route, with distance measured from the route start (the same axis
+ * as [RouteDistanceTracker]). The usual source is karoo-ext's `routeElevationPolyline`, which
+ * decodes to (distance, elevation) pairs: see [fromPairs]. The prep tool can supply one too.
+ * The ETA only uses the part between the rider and the target ([gainBetween]), so the full
+ * profile is passed in, not a trimmed "remaining" one.
  * Assumes the profile is already reasonably smooth, so gain is a plain sum of rises.
  */
 class ElevationProfile(points: List<ProfilePoint>) {
@@ -29,6 +33,9 @@ class ElevationProfile(points: List<ProfilePoint>) {
         return points.last().elevationM
     }
 
+    val isEmpty: Boolean
+        get() = points.isEmpty()
+
     /** Total climbing (meters, rises only) between [fromM] and [toM] along the route. */
     fun gainBetween(fromM: Double, toM: Double): Double {
         if (points.isEmpty() || toM <= fromM) return 0.0
@@ -43,5 +50,11 @@ class ElevationProfile(points: List<ProfilePoint>) {
         val end = elevationAt(toM)
         if (end > previous) gain += end - previous
         return gain
+    }
+
+    companion object {
+        /** Builds a profile from decoded (distanceM, elevationM) pairs, e.g. karoo-ext `routeElevationPolyline`. */
+        fun fromPairs(pairs: List<Pair<Double, Double>>): ElevationProfile =
+            ElevationProfile(pairs.map { ProfilePoint(it.first, it.second) })
     }
 }

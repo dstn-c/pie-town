@@ -46,11 +46,17 @@ data class PoiStatus(
 class StatusEvaluator(
     private val hoursEvaluator: HoursEvaluator,
     val tightMargin: Duration = Duration.ofMinutes(30),
+    /**
+     * What to hand the [hoursEvaluator] as its `hours` argument. Default: the OSM string in
+     * `poi.hours` (for [pietown.core.hours.SimpleHoursEvaluator]). For
+     * [pietown.core.hours.IntervalHoursEvaluator] pass e.g. `{ it.id }` to use the POI id as key.
+     */
+    private val hoursKey: (RoutePoi) -> String? = { it.hours },
 ) {
 
     fun evaluate(poi: RoutePoi, eta: Instant): PoiStatus {
         val local = eta.atZone(poi.tz)
-        val hours = poi.hours
+        val hours = hoursKey(poi)
         if (hours.isNullOrBlank()) return unknown(poi, eta, local)
 
         val open = hoursEvaluator.isOpen(hours, local) ?: return unknown(poi, eta, local)

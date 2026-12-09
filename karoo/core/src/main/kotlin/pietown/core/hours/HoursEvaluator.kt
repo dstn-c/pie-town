@@ -8,8 +8,10 @@ import java.time.ZonedDateTime
  * Callers pass [at] already converted to the POI's own time zone; implementations read the
  * local wall-clock date/time from it.
  *
- * The full OSM syntax will come from a dedicated library (choice pending, see PLAN §3.3).
- * Until then [SimpleHoursEvaluator] covers the common forms.
+ * Implementations:
+ * - [IntervalHoursEvaluator]: precomputed UTC open/unknown intervals from the prep tool
+ *   (proposed on-device format; `hours` is then an opaque lookup key, e.g. the POI id).
+ * - [SimpleHoursEvaluator]: stopgap parser for common OSM `opening_hours` strings.
  */
 interface HoursEvaluator {
     /** True if open at [at], false if closed, null if [hours] cannot be understood. */

@@ -14,9 +14,11 @@ device. Package `pietown.core`.
 |------|------|
 | `model/RoutePoi.kt` | `RoutePoi`, `RouteData`, `HoursSource`, `PoiCategory` — mirror of the route JSON (PLAN §6). `baseId` strips `#water` / `#p2` suffixes. |
 | `hours/HoursEvaluator.kt` | Interface: `isOpen(hours, at)` / `nextChange(hours, at)`; `null` = unknown. |
-| `hours/SimpleHoursEvaluator.kt` | **Stopgap** parser for common `opening_hours` forms (see below). |
+| `hours/IntervalHoursEvaluator.kt` | `HoursIntervals` + `IntervalHoursEvaluator`: precomputed UTC open/unknown intervals (epoch minutes) for a race date window, binary-searched. Proposed on-device format (research PR #16, not yet approved). |
+| `hours/SimpleHoursEvaluator.kt` | **Stopgap / fallback** parser for common `opening_hours` forms (see below). |
 | `eta/EtaEngine.kt` | Rolling moving pace, climbing-aware ETA, planned stops, detour (PLAN §4.2). |
-| `eta/ElevationProfile.kt` | Elevation lookup and gain between two route distances. |
+| `eta/ElevationProfile.kt` | Elevation lookup and gain between two route distances; `fromPairs()` for karoo-ext `routeElevationPolyline` (distance, elevation) pairs. |
+| `eta/RouteDistanceTracker.kt` | Distance along route = `routeDistance − DISTANCE_TO_DESTINATION` when on route with no rejoin polyline, otherwise holds the last value. |
 | `status/StatusEvaluator.kt` | Open / Tight / Closed / Unknown at ETA in the POI's zone (PLAN §4.3). |
 | `status/Confidence.kt` | Confidence from `hoursSource` × age of `hoursVerifiedAt` (PLAN §5.5). |
 | `status/ResupplyPlanner.kt` | Upcoming POIs with status; `nextOpen(category)` and the "if closed → next" fallback. |
@@ -42,14 +44,29 @@ device. Package `pietown.core`.
   > osm 0.45 > none 0, times an age factor (≤30 d 1.0, ≤90 d 0.85, ≤1 y 0.65, older 0.4,
   undated 0.6), judged as of the ETA date.
 
+### Hours on the device
+
+The proposal (PR #16, docs/research/karoo-side.md) is that the prep tool expands
+`opening_hours` into UTC open intervals plus "unknown" intervals for the race date window,
+so the Karoo needs no OSM parser. `IntervalHoursEvaluator` implements that behind the same
+`HoursEvaluator` interface. Its `hours` argument is an opaque key (e.g. the POI id), so it does
+not depend on the JSON field name, which is still undecided:
+
+```kotlin
+StatusEvaluator(IntervalHoursEvaluator(intervalsByPoiId), hoursKey = { it.id })
+```
+
+Outside the window, inside an unknown span, or for a missing key the result is Unknown.
+`nextChange` also returns null when an unknown span starts before the next flip.
+
 ## Stubbed / not yet done
 
-- **Hours parsing**: `SimpleHoursEvaluator` handles only `24/7`, weekday ranges/lists,
+- **Hours parsing**: `SimpleHoursEvaluator` (stopgap/fallback) handles only `24/7`, weekday ranges/lists,
   several time spans, `off`/`closed`, and ranges past midnight (`18:00-02:00`, `18:00-26:00`).
   Anything else (months, seasons, PH, sunrise, `+`, comments, …) returns `null` → Unknown.
-  It will be replaced by an OSM `opening_hours` library behind the same `HoursEvaluator`
-  interface once that choice is made.
-- **JSON parsing** of the route file: not yet; the model is plain data classes.
+  On the device the plan is `IntervalHoursEvaluator`; the OSM parsing moves to the prep tool.
+- **JSON parsing** of the route file: not yet; the model is plain data classes, and the
+  interval fields are not in `RoutePoi` until the schema extension is decided.
 - `lastStatus` (v2 backend) is not in the model yet.
 - No fatigue / night / surface modelling in the ETA.
 

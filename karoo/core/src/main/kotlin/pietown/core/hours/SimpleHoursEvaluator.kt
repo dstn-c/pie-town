@@ -5,9 +5,11 @@ import java.time.LocalDateTime
 import java.time.ZonedDateTime
 
 /**
- * STOPGAP evaluator for the most common `opening_hours` forms, until a real OSM
- * opening_hours library is chosen. It deliberately returns null ("unknown") for anything
- * it does not fully understand, so callers show Unknown rather than a wrong answer.
+ * STOPGAP / FALLBACK evaluator for the most common `opening_hours` forms. The proposed
+ * on-device format is precomputed intervals ([IntervalHoursEvaluator], PR #16 research);
+ * this class stays for tests, for route files without intervals, and as a fallback.
+ * It deliberately returns null ("unknown") for anything it does not fully understand,
+ * so callers show Unknown rather than a wrong answer.
  *
  * Supported:
  * - `24/7`

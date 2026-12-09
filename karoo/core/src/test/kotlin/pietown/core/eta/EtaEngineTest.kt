@@ -142,7 +142,7 @@ class EtaEngineTest {
             PlannedStop(-100.0, Duration.ofHours(1), "already passed"),
         )
         val eta = engine.eta(t0, 0.0, 10_000.0, flatPace(5.0), plannedStops = stops)
-        assertEquals(t0.plusSeconds(2000 + 8 * 3600), eta)
+        assertEquals(t0.plusSeconds(2000L + 8L * 3600L), eta)
     }
 
     @Test
