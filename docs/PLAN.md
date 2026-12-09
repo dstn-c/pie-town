@@ -231,6 +231,9 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-08 | Karoo core logic is a standalone Kotlin/JVM module `karoo/core` (stdlib + java.time). The extension includes it via `includeBuild`. `HoursEvaluator` takes an opaque key, so the core doesn't depend on the schema field | PR #17 |
 | 2026-12-08 | ETA draft defaults: pace from the last 45 min of moving time; climbing at 600 m/h with no descent credit; 4 m/s fallback until 10 min of moving data. Tight = closes within 30 min of ETA. Unknown never counts as open. Confidence = source weight × age factor (phone_call > device/tracker > community_sheet > rider_report > osm) | Defaults to tune in the field test |
 | 2026-12-08 | Device file name `<routeId>.v<version>.json`, compact JSON. The extension uses the highest version that validates and matches its name. Writers write `.tmp` then rename | `pickNewest()` in `tools/prep/src/export.ts` (PR #18) is the reference |
+| 2026-12-08 | Static hosting layout (Cloudflare Pages, or R2): `<base>/<routeId>/latest.json` manifest `{routeId, version, generatedAt, file, bytes, sha256}` (`no-cache`) + immutable `<routeId>.v<N>.json`; plain JSON, compressed by the CDN. The extension downloads to `getExternalFilesDir("routes")`, checks bytes + SHA-256 and validates before renaming, and keeps 2 versions | `export-cli --publish-dir` writes the tree and `_headers` and refuses to reuse a version number (PR #18) |
+| 2026-12-08 | Provisional applicationId `io.github.dstnc.pietown` | Change in `export.ts` and the sideload scripts when the Android project exists |
+| 2026-12-08 | Size budget with precomputed hours: ≤ 10 MiB raw / ≤ 1.5 MiB gzipped per route | Synthetic estimate. Measure parse time on the Karoo before the field test |
 
 ---
 
