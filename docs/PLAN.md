@@ -72,6 +72,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [x] Notes field (cash only, closed Mondays, permanently closed, etc.)
 - [x] Source + verified date per POI (`osm`, `phone_call`, `rider_report`, `community_sheet`)
 - [x] Import from community resupply spreadsheets (CSV)
+- [x] Import GPX waypoint POIs (RideWithGPS exports, e.g. Sarah Swallow's Tour Divide set) through the same path — `--community pois.gpx`
 - [x] Phone-verification checklist export (list of POIs to call pre-race)
 
 ### 3.4 Export
@@ -249,6 +250,8 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-09 | POI source: Geofabrik region extracts, filtered with `osmium tags-filter` and exported as GeoJSONSeq (`npm run extract`), read by `prep --osm`. Overpass stays as an optional source. One tag list (`src/tags.ts`) drives both | overpass-api.de banned a single small query and asks automated users to self-host; mirrors were broken. osm2pgsql/PostGIS is too heavy for a tool run a few times a year and doesn't help the D1 backend. Extracts are daily-fresh and repeatable. osmium is an external binary (apt/brew/conda) |
 | 2026-12-09 | Overpass replies with an `error` field, a ban/quota/runtime `remark`, no `elements`, or non-JSON throw and are never cached | They come back as HTTP 200; treating them as empty results would silently drop every stop on that chunk |
 | 2026-12-09 | First full Tour Divide run (2026 TopoFusion track, 2,692 mi; Geofabrik extracts of 2026-12-09; race start 2027-06-11): 1,023 POIs (food 553, water 72, lodging 379, bike 19), 212 with hours, 739 food/lodging/bike missing hours; 690 KB JSON; prep 3 s. Extract on Windows: 2.4 GB of downloads (BC 1.25 GB) → 56 MB filtered, ~35 min at ~1.2 MB/s | OSM water coverage is thin (72 points vs 178 water waypoints in Sarah Swallow's POI set), so rider-curated POIs are the next source to add. Longest food gap: Pie Town → Silver City, 168 mi |
+| 2026-12-09 | GPX waypoints are a community source (`--community x.gpx`, ids `gpx:<slug>`). RWGPS `cmt`/`type` → category; campsites, summits, danger, info, ATMs and generic points skipped; phone from `<desc>` → checklist, rest of `<desc>` → notes (free-text hours are never put in `hours`) | Swallow's 2026 POI set (bikepacking.com) is the best free rider-curated list; RWGPS's own POI export needs a paid plan. Dispersed campsites would add ~70 hours-less "calls" |
+| 2026-12-09 | Community matching widened: exact/substring name ≤ 2 km; word-overlap name ≤ 500 m (filler words like store/cafe/inn ignored; > half the identifying words shared); same category ≤ 25 m regardless of name; water ≤ 150 m regardless of name. A differing name is kept as `Also listed as "…"`. `normalizeName` folds `'s` | Swallow vs OSM on the Tour Divide: 82 → 115 matched; the 24 remaining adds within 250 m of a same-category OSM POI are different businesses. Result: 1,262 POIs (food 596, water 239, lodging 406, bike 21), 773 KB; longest water gap 140 mi |
 
 ---
 

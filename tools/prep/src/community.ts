@@ -26,6 +26,12 @@ const MATCH_M = 2000;
 const MATCH_MI = 2;
 /** Sheet stores can be in town, off the route: wider corridor for new POIs. */
 const SHEET_CORRIDOR_M = 5000;
+/** Fuzzy (word-overlap) name matches only count this close. */
+const FUZZY_MATCH_M = 500;
+/** Same category this close = same place, whatever the names (e.g. "Lodging Options" on a motel). */
+const SAME_SPOT_M = 25;
+/** Water points rarely share names across sources ("Savery Creek" vs "Drinking water"): match by distance alone. */
+const WATER_MATCH_M = 150;
 
 export interface CommunityReport {
   rows: number;
@@ -39,6 +45,8 @@ export interface CommunityReport {
 export interface CommunityOptions {
   tzLookup: (lat: number, lon: number) => string;
   checkHours: (h: string) => string | null;
+  /** Id prefix for POIs this source adds (default "sheet" → `sheet:<slug>`). */
+  idPrefix?: string;
 }
 
 function pick(r: Record<string, string>, keys: readonly string[]): string {
@@ -67,6 +75,25 @@ function namesMatch(a: string, b: string): boolean {
   if (!a || !b) return false;
   if (a === b) return true;
   return Math.min(a.length, b.length) >= 4 && (a.includes(b) || b.includes(a));
+}
+
+/** Words that don't identify a business. */
+const FILLER = new Set(
+  "the and of a at on in store shop market grocery cafe restaurant inn motel lodge hotel co company general convenience food foods options".split(" "),
+);
+
+function keyWords(normalized: string): Set<string> {
+  return new Set(normalized.split(" ").filter((w) => w.length > 1 && !FILLER.has(w)));
+}
+
+/** Most identifying words shared: "heavens peak organic market" ~ "heavens peak organics market". */
+export function fuzzyNamesMatch(a: string, b: string): boolean {
+  const A = keyWords(a);
+  const B = keyWords(b);
+  if (A.size === 0 || B.size === 0) return false;
+  let shared = 0;
+  for (const w of A) if (B.has(w) || [...B].some((v) => v.length >= 5 && w.length >= 5 && (v.startsWith(w) || w.startsWith(v)))) shared++;
+  return shared / Math.min(A.size, B.size) > 0.5;
 }
 
 function appendNote(existing: string | null, add: string): string {
@@ -132,6 +159,24 @@ export function importCommunity(
     } else if (new Set(nameHits.map((p) => baseId(p.id))).size === 1) {
       best = nameHits[0];
     }
+    // Names that are close but not substrings, near each other.
+    if (!best && pos) {
+      let bestD = FUZZY_MATCH_M;
+      for (const p of pois) {
+        if (p.category !== category || !fuzzyNamesMatch(normalizeName(p.name), key)) continue;
+        const d = haversineM(p, pos);
+        if (d <= bestD) [best, bestD] = [p, d];
+      }
+    }
+    // Same spot, any name; water within a wider radius (names rarely agree).
+    if (!best && pos) {
+      let bestD = category === "water" ? WATER_MATCH_M : SAME_SPOT_M;
+      for (const p of pois) {
+        if (p.category !== category) continue;
+        const d = haversineM(p, pos);
+        if (d <= bestD) [best, bestD] = [p, d];
+      }
+    }
 
     if (best) {
       const id = baseId(best.id);
@@ -141,6 +186,7 @@ export function importCommunity(
           p.hoursSource = "community_sheet";
           p.hoursVerifiedAt = verified;
         }
+        if (normalizeName(p.name) !== key) p.notes = appendNote(p.notes, `Also listed as "${name}"`);
         if (hoursNote) p.notes = appendNote(p.notes, hoursNote);
         if (notes) p.notes = appendNote(p.notes, notes);
       }
@@ -170,8 +216,9 @@ export function importCommunity(
     }
 
     const slug = key.replace(/ /g, "-") || `row-${report.rows}`;
-    let base = `sheet:${slug}`;
-    for (let n = 2; usedIds.has(base); n++) base = `sheet:${slug}-${n}`;
+    const prefix = opts.idPrefix ?? "sheet";
+    let base = `${prefix}:${slug}`;
+    for (let n = 2; usedIds.has(base); n++) base = `${prefix}:${slug}-${n}`;
     const noteText = [hoursNote, notes || null].filter(Boolean).join("; ") || null;
     placements.forEach((pl, k) => {
       const id = `${base}${k > 0 ? `#p${k + 1}` : ""}`;

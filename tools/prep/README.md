@@ -28,7 +28,7 @@ order: your phone-call list) and any `opening_hours` values that don't parse.
 | `--overpass-url <url>` | overpass-api.de | Use a mirror if the main instance is busy |
 | `--cache-dir <dir>` | `.cache/overpass` | Responses are cached by query; rerunning is free |
 | `--offline` | | Cached responses only |
-| `--community <file>` | | Community resupply sheet (CSV); repeatable |
+| `--community <file>` | | Community resupply sheet (CSV), or a GPX whose waypoints are resupply POIs; repeatable |
 | `--overrides <file>` | | Your edits: a filled-in checklist CSV |
 | `--checklist <file>` | `out/<route-id>.calls.csv` | Phone-call checklist to write |
 | `--race-start <date>` | | First ride day, `YYYY-MM-DD`. Precomputes hours for the Karoo (below) |
@@ -98,6 +98,21 @@ category with a matching name within 2 km (or ±2 route miles); otherwise it
 becomes a new `sheet:<name>` POI, if it is within 5 km of the route or has a
 mile. Sheet hours that aren't OSM syntax ("7am-9pm daily") go into the notes
 and are reported, so you can convert them in the checklist.
+
+A row also matches an OSM POI of the same category whose name shares most
+identifying words within 500 m ("Heavens Peak Organic Market" ~ "Heavens Peak
+Organics Market"), any POI of the same category within 25 m ("Lodging
+Options" on a motel), and, for water, any water POI within 150 m. When the
+names differ, the sheet's name is kept as `Also listed as "…"` in the notes.
+
+**GPX POIs** (`--community pois.gpx`): waypoints from a RideWithGPS export with
+"POIs as waypoints", such as the 2026 Tour Divide file on bikepacking.com
+(Sarah Swallow's POI set), are imported the same way, as `gpx:<name>` POIs.
+`<type>`/`<cmt>` give the category (water; food, coffee, bar, store, gas →
+food; shelter/lodging → lodging; bike_shop → bike). Campsites, summits,
+danger, info, ATMs and unnamed or generic points are skipped and counted in
+the report. A phone number in `<desc>` goes to the checklist; the rest of
+`<desc>` (often free-text hours) goes into the notes as `GPX POI: …`.
 
 Hours priority: `--overrides` > `--community` > OSM.
 

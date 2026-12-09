@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { buildRouteData } from "../src/build.ts";
-import { categoryOf, importCommunity, toIsoDate } from "../src/community.ts";
+import { buildRouteData, normalizeName } from "../src/build.ts";
+import { categoryOf, fuzzyNamesMatch, importCommunity, toIsoDate } from "../src/community.ts";
 import { parseCsv, readTable, toCsv } from "../src/csv.ts";
 import { parseGpx } from "../src/gpx.ts";
 import { applyOverrides, baseId, CHECKLIST_COLUMNS, makeChecklist } from "../src/overrides.ts";
@@ -118,8 +118,20 @@ Diner,,7.5,,,7am-9pm daily,,Pie!,Restaurant
 Pie Shack,,12,,,,,,food
 Far Store,,,46.0,-110,,,,store
 No Place,,,,,,,,
-"Water, ""Pine"" tap",,,45.1004,-109.9601,,,,water
+"Water, ""Pine"" tap",,,45.1004,-109.9665,,,,water
+Lone Spring,,,45.1006,-109.9602,,,Reliable in June,water
 `;
+
+test("fuzzyNamesMatch: same business, different spelling; not different businesses", () => {
+  const m = (a: string, b: string) => fuzzyNamesMatch(normalizeName(a), normalizeName(b));
+  assert.ok(m("Heavens Peak Organic Market", "Heavens Peak Organics Market"));
+  assert.ok(m("Lambkins", "Lambkin's of Lincoln Restaurant"));
+  assert.ok(m("Blackfoot Ovando Inn", "Blackfoot Commercial Company & Ovando Inn"));
+  assert.ok(m("Colter Bay Village Convenience Store", "Colter Bay Convenience Store"));
+  assert.ok(!m("Big Sky Motel", "Blue Sky Motel"));
+  assert.ok(!m("Rooftop Coffee Roasters", "Big Bang Bagels"));
+  assert.ok(!m("Lodging Options", "Powder Mountain Lodge"));
+});
 
 test("helpers: categoryOf, toIsoDate, pointAtAlong", () => {
   assert.equal(categoryOf("Grocery"), "food");
@@ -140,7 +152,7 @@ test("importCommunity matches by name + location, adds the rest, reports problem
 
   assert.deepEqual(
     { rows: report.rows, matched: report.matched, added: report.added },
-    { rows: 6, matched: 2, added: 2 },
+    { rows: 7, matched: 3, added: 2 },
   );
   assert.deepEqual(report.offRoute, ["Far Store"]);
   assert.deepEqual(report.noLocation, ["No Place"]);
@@ -161,6 +173,10 @@ test("importCommunity matches by name + location, adds the rest, reports problem
   assert.equal(pie.detourM, 0);
   assert.equal(pie.lat, 45.1);
   assert.ok(Math.abs(pie.lon - -109.9042) < 0.0005, String(pie.lon));
+
+  // Water matches OSM water by distance alone (names differ across sources).
+  assert.equal(byId(data.pois, "osm:node/3").notes, 'Also listed as "Lone Spring"; Reliable in June');
+  assert.equal(byId(data.pois, "osm:node/3#p2").notes, 'Also listed as "Lone Spring"; Reliable in June');
 
   // Out-and-back: the sheet water tap gets one entry per pass.
   assert.ok(byId(data.pois, "sheet:water-pine-tap"));

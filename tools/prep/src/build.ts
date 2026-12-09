@@ -49,6 +49,7 @@ export function normalizeName(s: string | undefined): string {
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
     .toLowerCase()
+    .replace(/['’]s\b/g, "s") // "Lambkin's" → "lambkins", not "lambkin s"
     .replace(/&/g, " and ")
     .replace(/[^a-z0-9]+/g, " ")
     .trim();

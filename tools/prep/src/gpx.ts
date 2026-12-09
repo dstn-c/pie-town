@@ -11,6 +11,8 @@ export interface GpxPoint {
 export interface GpxWaypoint extends GpxPoint {
   name: string | null;
   type: string | null;
+  cmt: string | null;
+  desc: string | null;
 }
 
 export interface Gpx {
@@ -90,6 +92,8 @@ export function parseGpx(xml: string): Gpx {
     ele,
     name: child(body, "name"),
     type: child(body, "type"),
+    cmt: child(body, "cmt"),
+    desc: child(body, "desc"),
   }));
 
   // Name: first <trk>/<rte> name, else metadata name.

@@ -12,6 +12,7 @@ import { dirname, join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import { buildRouteData, type BuildReport } from "./build.ts";
 import { importCommunity, type CommunityReport } from "./community.ts";
+import { waypointRows } from "./gpx-pois.ts";
 import { readTable, toCsv } from "./csv.ts";
 import { applyOverrides, baseId, CHECKLIST_COLUMNS, makeChecklist, type OverrideReport } from "./overrides.ts";
 import type { Poi } from "./schema.ts";
@@ -38,7 +39,8 @@ const USAGE = `Usage: npm run prep -- --gpx <file> --route-id <id> [options]
   --overpass-url <url>  Overpass endpoint (default ${DEFAULT_OVERPASS_URL})
   --cache-dir <dir>     Overpass response cache (default .cache/overpass)
   --offline             Use cached Overpass responses only
-  --community <file>    Community resupply sheet (CSV); repeatable
+  --community <file>    Community resupply sheet (CSV), or a GPX whose waypoints are
+                        resupply POIs (e.g. a RideWithGPS export with POIs); repeatable
   --overrides <file>    Your edits: a filled-in checklist CSV
   --checklist <file>    Phone-call checklist to write (default out/<route-id>.calls.csv)
   --race-start <date>   First ride day, YYYY-MM-DD. Precomputes each POI's hours into
@@ -178,8 +180,16 @@ async function main(): Promise<void> {
 
   const communityReports: CommunityReport[] = [];
   for (const file of values.community) {
-    const rows = readTable(await readFile(file, "utf8"));
-    communityReports.push(importCommunity(data.pois, extras, route, index, rows, { tzLookup, checkHours }));
+    const text = await readFile(file, "utf8");
+    if (/\.gpx(\.xml)?$/i.test(file)) {
+      const { rows, skipped } = waypointRows(parseGpx(text).waypoints);
+      const skip = Object.entries(skipped).map(([k, n]) => `${k} ${n}`).join(", ");
+      console.error(`${file}: ${rows.length} resupply waypoints${skip ? `; skipped ${skip}` : ""}`);
+      communityReports.push(importCommunity(data.pois, extras, route, index, rows, { tzLookup, checkHours, idPrefix: "gpx" }));
+    } else {
+      const rows = readTable(text);
+      communityReports.push(importCommunity(data.pois, extras, route, index, rows, { tzLookup, checkHours }));
+    }
   }
 
   const overrideRows = values.overrides ? readTable(await readFile(values.overrides, "utf8")) : [];
