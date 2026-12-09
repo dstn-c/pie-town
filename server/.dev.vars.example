@@ -1,0 +1,3 @@
+# Copy to .dev.vars for `npm run dev` on your own machine only. Skips the Access login for
+# requests to localhost; it has no effect on the deployed site.
+DEV_NO_AUTH=1

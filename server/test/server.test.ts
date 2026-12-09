@@ -1,0 +1,116 @@
+// Node tests for the server's pure parts. Workers run in UTC; so do these.
+process.env.TZ = "UTC";
+import assert from "node:assert/strict";
+import { generateKeyPairSync, createSign } from "node:crypto";
+import { test } from "node:test";
+import { _resetAccessKeys, verifyAccess } from "../src/access.ts";
+import { checkHours } from "../src/hours.ts";
+import { buildRouteFile, publicBase, sha256Hex, type RouteRow, type RouteStopRow } from "../src/publish.ts";
+import { sqlFor } from "../scripts/seed.ts";
+
+// --- Access tokens ---------------------------------------------------------------------
+const TEAM = "pietown.cloudflareaccess.com";
+const AUD = "aud-123";
+const { privateKey, publicKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
+const jwk = { ...(publicKey.export({ format: "jwk" }) as object), kid: "k1", alg: "RS256" };
+const fakeFetch = (async () => new Response(JSON.stringify({ keys: [jwk] }))) as unknown as typeof fetch;
+const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
+function token(payload: Record<string, unknown>, kid = "k1", key = privateKey): string {
+  const head = b64({ alg: "RS256", kid, typ: "JWT" });
+  const body = b64(payload);
+  const sig = createSign("RSA-SHA256").update(`${head}.${body}`).sign(key).toString("base64url");
+  return `${head}.${body}.${sig}`;
+}
+const good = { aud: [AUD], iss: `https://${TEAM}`, exp: 2_000_000_000, email: "dustin@example.com" };
+
+test("verifyAccess accepts a valid Access token", async () => {
+  _resetAccessKeys();
+  assert.deepEqual(await verifyAccess(token(good), TEAM, AUD, fakeFetch, 1_800_000_000), { email: "dustin@example.com" });
+});
+
+test("verifyAccess rejects missing, forged, expired and foreign tokens", async () => {
+  _resetAccessKeys();
+  const now = 1_800_000_000;
+  await assert.rejects(verifyAccess(null, TEAM, AUD, fakeFetch, now), /not signed in/);
+  await assert.rejects(verifyAccess("a.b", TEAM, AUD, fakeFetch, now), /malformed/);
+  const other = generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+  await assert.rejects(verifyAccess(token(good, "k1", other), TEAM, AUD, fakeFetch, now), /bad signature/);
+  await assert.rejects(verifyAccess(token(good, "k9"), TEAM, AUD, fakeFetch, now), /unknown signing key/);
+  await assert.rejects(verifyAccess(token({ ...good, exp: now - 1 }), TEAM, AUD, fakeFetch, now), /expired/);
+  await assert.rejects(verifyAccess(token({ ...good, aud: ["other"] }), TEAM, AUD, fakeFetch, now), /another application/);
+  await assert.rejects(verifyAccess(token({ ...good, iss: "https://evil.cloudflareaccess.com" }), TEAM, AUD, fakeFetch, now), /another team/);
+  // alg confusion: an unsigned token must not pass.
+  const none = `${b64({ alg: "none", kid: "k1" })}.${b64(good)}.`;
+  await assert.rejects(verifyAccess(none, TEAM, AUD, fakeFetch, now), /algorithm/);
+});
+
+// --- Hours checking ---------------------------------------------------------------------
+const where = { lat: 40.8, lon: -105.6, tz: "America/Denver" };
+
+test("checkHours is strict and suggests clean forms", () => {
+  assert.deepEqual(checkHours("Mo-Sa 07:00-19:00; Su 08:00-17:00; PH off", where), { error: null, suggestion: null });
+  const loose = checkHours("7am-9pm daily", where);
+  assert.match(loose.error!, /24 hours/);
+  assert.equal(loose.suggestion, "Mo-Su 07:00-21:00");
+  const wrong = checkHours("Mon to Sat 7 till 7", where);
+  assert.ok(wrong.error);
+  assert.equal(wrong.suggestion, null); // "Mo-Sa 7-7" would be wrong, so no suggestion
+  assert.ok(checkHours("nonsense", where).error);
+});
+
+// --- Publishing -------------------------------------------------------------------------
+const route: RouteRow = { id: "fc-steamboat", name: "FC → SB", race_start: "2027-03-12", race_days: 3, current_version: 4, changed_since: 1 };
+const stop = (o: Partial<RouteStopRow>): RouteStopRow => ({
+  id: "osm:node/1", poi_id: "osm:node/1", name: "Store", category: "food", lat: 40.8, lon: -105.6, tz: "America/Denver",
+  hours: null, hours_source: null, hours_verified_at: null, notes: null, closed: 0, updated_at: "x", updated_by: null,
+  route_mile: 10, detour_m: 50, ...o,
+});
+
+test("buildRouteFile: order, closed stops left out, spans across the DST change", async () => {
+  const stops = [
+    stop({ id: "b", poi_id: "b", name: "Later", route_mile: 20.456, hours: "Mo-Su 07:00-19:00", hours_source: "phone_call" }),
+    stop({ id: "a", poi_id: "a", name: "Earlier", route_mile: 5 }),
+    stop({ id: "c", poi_id: "c", name: "Gone", route_mile: 7, closed: 1 }),
+    stop({ id: "b", poi_id: "b#p2", name: "Later", route_mile: 40, hours: "Mo-Su 07:00-19:00", hours_source: "phone_call" }),
+  ];
+  const built = buildRouteFile(route, stops, 5, "2026-12-09T00:00:00Z", "https://pie-town-routes.pages.dev/fc-steamboat/latest.json");
+  const d = JSON.parse(built.body);
+  assert.deepEqual(Object.keys(d), ["routeId", "version", "generatedAt", "timezoneStrategy", "hoursWindow", "updateUrl", "pois"]);
+  assert.deepEqual(d.pois.map((p: any) => p.id), ["a", "b", "b#p2"]);
+  assert.equal(d.pois[1].routeMile, 20.46);
+  assert.equal(d.pois[0].open, null); // no hours
+  assert.equal(d.pois[0].hoursSource, null);
+  // 2027-03-14 is the spring-forward day: 07:00 MDT = 13:00Z; the day before, 07:00 MST = 14:00Z.
+  const opens = d.pois[1].open.map(([s]: number[]) => new Date(s * 60_000).toISOString());
+  assert.ok(opens.includes("2027-03-13T14:00:00.000Z"));
+  assert.ok(opens.includes("2027-03-14T13:00:00.000Z"));
+  assert.equal(built.expanded, 2);
+});
+
+test("publicBase strips Pages deployment prefixes and honours PUBLIC_BASE_URL", () => {
+  assert.equal(publicBase("https://0e029fd8.pie-town-routes.pages.dev/api/x"), "https://pie-town-routes.pages.dev");
+  assert.equal(publicBase("https://pie-town-routes.pages.dev/api/x"), "https://pie-town-routes.pages.dev");
+  assert.equal(publicBase("https://x/api", "https://routes.example.com/"), "https://routes.example.com");
+});
+
+test("sha256Hex", async () => {
+  assert.equal(await sha256Hex("abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+});
+
+// --- Seeding ----------------------------------------------------------------------------
+test("sqlFor keeps edited stops, replaces the route's stop list, starts at the file's version", () => {
+  const sql = sqlFor({
+    routeId: "fc-steamboat", version: 3, hoursWindow: [29946240, 30011760],
+    pois: [
+      { id: "osm:node/1", name: "O'Brien's", category: "food", lat: 1, lon: 2, routeMile: 1, detourM: 5, tz: "America/Denver", hours: null, hoursSource: null, hoursVerifiedAt: null, notes: null },
+      { id: "osm:node/1#p2", name: "O'Brien's", category: "food", lat: 1, lon: 2, routeMile: 90, detourM: 5, tz: "America/Denver", hours: null, hoursSource: null, hoursVerifiedAt: null, notes: null },
+    ],
+  }, { now: "2026-12-09T00:00:00Z" });
+  assert.match(sql, /'2026-12-09', 45, 3, 1\)/);
+  assert.match(sql, /MAX\(routes\.current_version, excluded\.current_version\)/);
+  assert.equal((sql.match(/INSERT INTO stops/g) || []).length, 1); // one stop, two passes
+  assert.match(sql, /ON CONFLICT\(id\) DO NOTHING/);
+  assert.equal((sql.match(/INSERT INTO route_stops/g) || []).length, 2);
+  assert.match(sql, /'O''Brien''s'/);
+  assert.throws(() => sqlFor({ routeId: "Bad; DROP", pois: [] }, { now: "x" }), /bad routeId/);
+});

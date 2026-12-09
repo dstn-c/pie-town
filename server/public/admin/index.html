@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pie Town admin</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header>
+    <h1>Pie Town</h1>
+    <select id="route" aria-label="Route"></select>
+    <div id="routeInfo" class="dim"></div>
+    <button id="publish" class="primary" disabled>Publish</button>
+  </header>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="filters">
+    <input id="search" type="search" placeholder="Search stops" aria-label="Search stops">
+    <select id="category" aria-label="Category">
+      <option value="">All</option><option value="food">Food</option><option value="water">Water</option>
+      <option value="lodging">Lodging</option><option value="bike">Bike</option>
+    </select>
+    <label><input id="missing" type="checkbox"> Missing hours</label>
+    <span id="count" class="dim"></span>
+  </section>
+
+  <main>
+    <ul id="list" class="list"></ul>
+    <aside id="editor" class="editor" hidden>
+      <div class="editor-head">
+        <h2 id="eName"></h2>
+        <button id="eClose" class="ghost" aria-label="Close">✕</button>
+      </div>
+      <div id="eWhere" class="dim"></div>
+      <form id="form">
+        <label>Name <input id="fName" required></label>
+        <label>Hours <span class="dim">(OpenStreetMap syntax, e.g. <code>Mo-Sa 07:00-20:00; Su 08:00-18:00</code>)</span>
+          <textarea id="fHours" rows="2" spellcheck="false" placeholder="unknown"></textarea>
+        </label>
+        <div id="preview" class="preview dim"></div>
+        <div class="row">
+          <label>Source
+            <select id="fSource">
+              <option value="">—</option><option value="phone_call">Phone call</option><option value="community_sheet">Community sheet</option>
+              <option value="rider_report">Rider report</option><option value="osm">OpenStreetMap</option>
+            </select>
+          </label>
+          <label>Verified <input id="fVerified" type="date"></label>
+          <button type="button" id="today" class="ghost">Today</button>
+        </div>
+        <label>Notes <textarea id="fNotes" rows="2" maxlength="500" placeholder="Cash only, closed Mondays…"></textarea></label>
+        <label class="check"><input id="fClosed" type="checkbox"> Closed: leave it out of route files</label>
+        <div class="row">
+          <button type="submit" class="primary">Save</button>
+          <span id="saveMsg" class="dim"></span>
+        </div>
+      </form>
+      <h3>History</h3>
+      <ul id="history" class="history dim"></ul>
+    </aside>
+  </main>
+  <script src="admin.js"></script>
+</body>
+</html>

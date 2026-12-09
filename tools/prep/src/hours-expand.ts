@@ -167,3 +167,74 @@ export function expandAll(OH: OpeningHoursCtor, pois: Poi[], window: HoursWindow
 export function stringifyRouteData(data: unknown): string {
   return JSON.stringify(data, null, 2).replace(/\[\s*(-?\d+),\s*(-?\d+)\s*\]/g, "[$1, $2]") + "\n";
 }
+
+// ---------------------------------------------------------------------------
+// Zone-free expansion (for Cloudflare Workers and browsers, where the process
+// time zone is fixed). opening_hours.js reads Date#getHours etc., so we run it
+// with the process in UTC and feed it "wall-clock" dates: UTC fields set to
+// the POI's local time. Each boundary it returns is converted back to real UTC
+// with the zone's offset at that wall time.
+//
+// Sun-relative rules (sunrise, sunset, dawn, dusk) need real instants and are
+// returned as unknown here; the Node path (expandAll) evaluates them properly.
+
+const SUN_RE = /\b(sunrise|sunset|dawn|dusk)\b/i;
+
+const offsetFormatters = new Map<string, Intl.DateTimeFormat>();
+
+/** Offset of `tz` from UTC in minutes at the real instant `utcMs` (e.g. -360 for MDT). */
+export function zoneOffsetMin(tz: string, utcMs: number): number {
+  let f = offsetFormatters.get(tz);
+  if (!f) {
+    f = new Intl.DateTimeFormat("en-US", {
+      timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit",
+      hour: "2-digit", minute: "2-digit", second: "2-digit",
+    });
+    offsetFormatters.set(tz, f);
+  }
+  const parts: Record<string, number> = {};
+  for (const p of f.formatToParts(new Date(utcMs))) if (p.type !== "literal") parts[p.type] = Number(p.value);
+  const asUtc = Date.UTC(parts.year, parts.month - 1, parts.day, parts.hour, parts.minute, parts.second);
+  return Math.round((asUtc - Math.floor(utcMs / 1000) * 1000) / MS_PER_MIN);
+}
+
+/** Real UTC ms for a local wall time in `tz` (given as ms with UTC fields = wall fields). */
+export function wallToUtcMs(tz: string, wallMs: number): number {
+  // Two passes settle DST: guess with the offset at the wall time read as UTC, then re-check.
+  let utc = wallMs - zoneOffsetMin(tz, wallMs) * MS_PER_MIN;
+  utc = wallMs - zoneOffsetMin(tz, utc) * MS_PER_MIN;
+  return utc;
+}
+
+/**
+ * Same result as {@link expandOne} with `process.env.TZ = tz`, but without
+ * touching the process time zone. The runtime's own zone must be UTC
+ * (Workers always are; tests set TZ=UTC).
+ */
+export function expandOneZoned(
+  OH: OpeningHoursCtor,
+  hours: string,
+  where: { lat: number; lon: number; tz: string; country: string | null },
+  window: HoursWindow,
+): { open: Span[]; openUnknown: Span[] } {
+  if (SUN_RE.test(hours)) return { open: [], openUnknown: [[window.start, window.end]] };
+  const nominatim = {
+    lat: String(where.lat),
+    lon: String(where.lon),
+    address: where.country ? { country_code: where.country } : {},
+  };
+  const oh = new OH(hours, nominatim, { mode: 0 });
+  // Wall-clock window, padded a day each side so the clip below is exact.
+  const fromWall = window.start * MS_PER_MIN + zoneOffsetMin(where.tz, window.start * MS_PER_MIN) * MS_PER_MIN - DAY_MIN * MS_PER_MIN;
+  const toWall = window.end * MS_PER_MIN + zoneOffsetMin(where.tz, window.end * MS_PER_MIN) * MS_PER_MIN + DAY_MIN * MS_PER_MIN;
+  const open: Span[] = [];
+  const openUnknown: Span[] = [];
+  for (const [a, b, unknown] of oh.getOpenIntervals(new Date(fromWall), new Date(toWall))) {
+    const s = Math.max(wallToUtcMs(where.tz, a.getTime()) / MS_PER_MIN, window.start);
+    const e = Math.min(wallToUtcMs(where.tz, b.getTime()) / MS_PER_MIN, window.end);
+    if (e <= s) continue;
+    if (unknown) openUnknown.push([Math.floor(s), Math.ceil(e)]);
+    else open.push([Math.ceil(s), Math.floor(e)]);
+  }
+  return { open: mergeSpans(open), openUnknown: mergeSpans(openUnknown) };
+}

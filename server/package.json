@@ -1,0 +1,25 @@
+{
+  "name": "@pie-town/server",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Pie Town admin page and route file server (Cloudflare Pages Functions + D1)",
+  "scripts": {
+    "dev": "wrangler pages dev --local --port 8788",
+    "migrate:local": "wrangler d1 migrations apply pie-town --local",
+    "migrate:remote": "wrangler d1 migrations apply pie-town --remote",
+    "seed": "node --experimental-strip-types --no-warnings scripts/seed.ts",
+    "deploy": "wrangler pages deploy",
+    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
+    "typecheck": "tsc -p ."
+  },
+  "dependencies": {
+    "opening_hours": "^3.16.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.0.0",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.172.1"
+  }
+}

@@ -1,0 +1,19 @@
+# Pie Town server: Cloudflare Pages (admin page + Functions) with a D1 database.
+# Deploy: npx wrangler pages deploy   (from this folder; see README.md)
+name = "pie-town-routes"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pie-town"
+# Filled in after `npx wrangler d1 create pie-town` (see README.md).
+database_id = "00000000-0000-0000-0000-000000000000"
+migrations_dir = "migrations"
+
+[vars]
+# Cloudflare Access (Zero Trust) settings for the admin API. Until both are set, every
+# /api request is refused. See README.md → "Lock the admin page".
+ACCESS_TEAM_DOMAIN = ""   # e.g. "dustin.cloudflareaccess.com"
+ACCESS_AUD = ""           # the Access application's Audience (AUD) tag

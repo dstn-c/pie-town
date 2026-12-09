@@ -1,0 +1,183 @@
+// Pie Town admin page. Plain JS; talks to /api (Cloudflare Access protects both).
+"use strict";
+const $ = (id) => document.getElementById(id);
+const state = { routes: [], route: null, stops: [], selected: null };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || `HTTP ${res.status}`), { suggestion: body.suggestion });
+  return body;
+}
+
+function banner(msg, ok = false) {
+  const b = $("banner");
+  b.textContent = msg;
+  b.className = "banner" + (ok ? " ok" : "");
+  b.hidden = !msg;
+}
+
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const stopOf = (id) => state.stops.find((s) => s.id === id);
+// One list row per stop (a stop on an out-and-back appears once, at its first pass).
+const uniqueStops = () => { const seen = new Set(); return state.stops.filter((s) => !seen.has(s.id) && seen.add(s.id)); };
+
+async function loadRoutes(selectId) {
+  const { routes } = await api("/api/routes");
+  state.routes = routes;
+  $("route").innerHTML = routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name || r.id)}</option>`).join("");
+  if (!routes.length) { banner("No routes yet. Load one with `npm run seed` (server/README.md)."); return; }
+  const id = selectId || new URLSearchParams(location.hash.slice(1)).get("route") || routes[0].id;
+  $("route").value = routes.some((r) => r.id === id) ? id : routes[0].id;
+  await loadRoute($("route").value);
+}
+
+function showRouteInfo() {
+  const r = state.routes.find((x) => x.id === state.route.id) || state.route;
+  const published = r.published_at ? `v${r.current_version} published ${new Date(r.published_at).toLocaleString()}` : "never published";
+  $("routeInfo").textContent = `${r.stops ?? ""} stops · ${r.missing_hours ?? "?"} missing hours · ${published}` + (r.race_start ? ` · hours from ${r.race_start} for ${r.race_days} days` : " · no race dates (no hours spans)");
+  $("publish").disabled = !r.changed_since && !!r.published_at;
+  $("publish").textContent = r.changed_since || !r.published_at ? `Publish v${r.current_version + 1}` : "Published";
+}
+
+async function loadRoute(id) {
+  const { route, stops } = await api(`/api/routes/${encodeURIComponent(id)}/stops`);
+  state.route = route;
+  state.stops = stops;
+  location.hash = "route=" + encodeURIComponent(id);
+  showRouteInfo();
+  render();
+}
+
+function render() {
+  const q = $("search").value.trim().toLowerCase();
+  const cat = $("category").value;
+  const missing = $("missing").checked;
+  const rows = uniqueStops().filter((s) =>
+    (!cat || s.category === cat) &&
+    (!missing || (!s.hours && s.category !== "water" && !s.closed)) &&
+    (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
+  $("count").textContent = `${rows.length} shown`;
+  $("list").innerHTML = rows.map((s) => `
+    <li data-id="${esc(s.id)}" class="${state.selected === s.id ? "sel" : ""}">
+      <span class="mile">mi ${s.route_mile.toFixed(1)}</span>
+      <span class="name">${esc(s.name)}</span>
+      <span class="tag ${s.closed ? "closed" : esc(s.category)}">${s.closed ? "closed" : esc(s.category)}</span>
+      <span class="hours">${s.hours ? esc(s.hours) : "<i>no hours</i>"}${s.notes ? " · " + esc(s.notes) : ""}</span>
+    </li>`).join("");
+}
+
+/** Error under the hours box, with a one-click fix when the server has a clean reading. */
+function showError(message, suggestion) {
+  const p = $("preview");
+  p.className = "preview err";
+  p.textContent = message;
+  if (suggestion) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ghost";
+    b.textContent = `Use “${suggestion}”`;
+    b.addEventListener("click", () => { $("fHours").value = suggestion; preview(); });
+    p.append(document.createElement("br"), b);
+  }
+}
+
+let previewTimer = null;
+function schedulePreview() {
+  clearTimeout(previewTimer);
+  previewTimer = setTimeout(preview, 350);
+}
+
+async function preview() {
+  const s = stopOf(state.selected);
+  const hours = $("fHours").value.trim();
+  const p = $("preview");
+  if (!s || !hours) { p.textContent = hours ? "" : "No hours: the Karoo shows “?” for this stop."; p.className = "preview dim"; return; }
+  try {
+    const from = state.route.race_start && state.route.race_start > new Date().toISOString().slice(0, 10) ? state.route.race_start : undefined;
+    const r = await api("/api/hours/preview", { method: "POST", body: JSON.stringify({ hours, tz: s.tz, lat: s.lat, lon: s.lon, from, days: 7 }) });
+    if (!r.ok) { showError(r.error, r.suggestion); return; }
+    const lines = r.open.map(([a, b]) => `${a} → ${b.replace(/^.*?, .*?, /, "")}`);
+    if (r.unknown.length) lines.push(...r.unknown.map(([a, b]) => `? ${a} → ${b}`));
+    p.textContent = `Open (${s.tz}), next 7 days${from ? " from race start" : ""}:\n` + (lines.join("\n") || "closed all week");
+    p.className = "preview dim";
+  } catch (e) { p.textContent = e.message; p.className = "preview err"; }
+}
+
+async function openEditor(id, keepMessage = false) {
+  state.selected = id;
+  render();
+  const { stop, routes, changes } = await api(`/api/stops?id=${encodeURIComponent(id)}`);
+  $("editor").hidden = false;
+  $("eName").textContent = stop.name;
+  $("eWhere").innerHTML = `${esc(stop.category)} · ${esc(stop.id)} · ${esc(stop.tz)} · ` +
+    `<a href="https://www.openstreetmap.org/?mlat=${stop.lat}&mlon=${stop.lon}#map=17/${stop.lat}/${stop.lon}" target="_blank" rel="noopener">map</a>` +
+    ` · on ${routes.map((r) => `${esc(r.route_id)} mi ${Number(r.route_mile).toFixed(1)}`).join(", ")}`;
+  $("fName").value = stop.name;
+  $("fHours").value = stop.hours || "";
+  $("fSource").value = stop.hours_source || "";
+  $("fVerified").value = stop.hours_verified_at || "";
+  $("fNotes").value = stop.notes || "";
+  $("fClosed").checked = !!stop.closed;
+  if (!keepMessage) $("saveMsg").textContent = stop.updated_by && stop.updated_by !== "seed" ? `Last edit ${new Date(stop.updated_at).toLocaleString()} by ${stop.updated_by}` : "";
+  $("history").innerHTML = changes.length
+    ? changes.map((c) => `<li>${new Date(c.at).toLocaleString()} · ${esc(c.by)}: ${esc(c.field)} ${c.old === null ? "" : `“${esc(c.old)}” → `}“${esc(c.new ?? "")}”</li>`).join("")
+    : "<li>No edits yet</li>";
+  preview();
+}
+
+async function save(ev) {
+  ev.preventDefault();
+  const id = state.selected;
+  const body = {
+    name: $("fName").value,
+    hours: $("fHours").value.trim() || null,
+    hoursSource: $("fSource").value || null,
+    hoursVerifiedAt: $("fVerified").value || null,
+    notes: $("fNotes").value.trim() || null,
+    closed: $("fClosed").checked,
+  };
+  // Hours typed with no source chosen: let the server default it (phone call).
+  if (body.hours && !body.hoursSource) delete body.hoursSource;
+  $("saveMsg").textContent = "Saving…";
+  try {
+    const r = await api(`/api/stops?id=${encodeURIComponent(id)}`, { method: "PATCH", body: JSON.stringify(body) });
+    for (const s of state.stops) if (s.id === id) Object.assign(s, r.stop);
+    $("saveMsg").textContent = r.changed.length ? `Saved: ${r.changed.join(", ")}` : "No changes";
+    if (r.changed.length) {
+      const route = state.routes.find((x) => x.id === state.route.id);
+      if (route) route.changed_since = 1;
+      showRouteInfo();
+    }
+    render();
+    openEditor(id, true);
+  } catch (e) {
+    $("saveMsg").textContent = "Not saved";
+    showError(e.message, e.suggestion);
+  }
+}
+
+async function publish() {
+  const r = state.route;
+  if (!confirm(`Publish a new version of ${r.name || r.id}? Karoos following it will download it the next time they check.`)) return;
+  $("publish").disabled = true;
+  $("publish").textContent = "Publishing…";
+  try {
+    const p = await api(`/api/routes/${encodeURIComponent(r.id)}/publish`, { method: "POST" });
+    banner(`Published ${p.routeId} v${p.version}: ${p.pois} stops, ${p.expanded} with hours, ${(p.bytes / 1024).toFixed(0)} KB` +
+      (p.failed.length ? ` · ${p.failed.length} with hours that couldn't be evaluated (shown as ?)` : ""), true);
+    await loadRoutes(r.id);
+  } catch (e) { banner("Publish failed: " + e.message); showRouteInfo(); }
+}
+
+$("route").addEventListener("change", (e) => { $("editor").hidden = true; state.selected = null; loadRoute(e.target.value).catch((x) => banner(x.message)); });
+for (const id of ["search", "category", "missing"]) $(id).addEventListener("input", render);
+$("list").addEventListener("click", (e) => { const li = e.target.closest("li[data-id]"); if (li) openEditor(li.dataset.id).catch((x) => banner(x.message)); });
+$("eClose").addEventListener("click", () => { $("editor").hidden = true; state.selected = null; render(); });
+$("fHours").addEventListener("input", schedulePreview);
+$("today").addEventListener("click", () => { $("fVerified").value = new Date().toLocaleDateString("en-CA"); });
+$("form").addEventListener("submit", save);
+$("publish").addEventListener("click", publish);
+
+loadRoutes().catch((e) => banner(e.message.includes("Access") || e.message.includes("signed in")
+  ? "Admin is locked: " + e.message : "Couldn't load: " + e.message));

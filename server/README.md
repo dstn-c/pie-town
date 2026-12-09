@@ -1,0 +1,92 @@
+# Pie Town server (`server/`)
+
+The admin page for editing stop hours, and the route files the Karoo downloads, on one
+Cloudflare Pages project (`pie-town-routes`) with a D1 database.
+
+| Path | Who | What |
+|------|-----|------|
+| `/<routeId>/latest.json`, `/<routeId>/<routeId>.v<N>.json` | Karoos, public | Published route files (same URLs as the static site before) |
+| `/admin/` | you, behind Cloudflare Access | Edit hours, notes, closed; publish a new version |
+| `/api/*` | the admin page, behind Access | JSON API; refuses everything until Access is configured |
+
+Stops live in D1 keyed by stop id (`osm:node/…`), not by route (PLAN Decisions 2026-12-09),
+so an edit applies to every route that passes the stop. **Publish** rebuilds a route's file
+from the stops (hours spans computed in the Worker with the same code as the prep tool) as a
+new immutable version; Karoos following it pick it up on their next check.
+
+## First deploy (from your PC, in this folder)
+
+You need Node 22+ (`node --version`) and the Cloudflare login wrangler already has.
+
+```powershell
+cd <your clone>\server
+npm install
+
+# 1. Create the database, then paste the database_id it prints into wrangler.toml
+npx wrangler d1 create pie-town
+
+# 2. Create the tables
+npm run migrate:remote
+
+# 3. Load a route built by the prep tool (keeps edits if a stop is already there)
+npm run seed -- ..\tools\prep\out\fc-steamboat.json --remote --name "Fort Collins to Steamboat"
+
+# 4. Deploy (replaces the static site on pie-town-routes.pages.dev)
+npx wrangler pages deploy
+```
+
+Until you press **Publish** on the admin page, `latest.json` answers 404 and Karoos keep the
+file they have. The seed sets the route's version counter to the file's version, so the first
+publish is newer than anything already on a Karoo.
+
+## Lock the admin page (Cloudflare Access)
+
+The admin API refuses every request until this is done.
+
+1. In the Cloudflare dashboard open **Zero Trust**. The first time, pick a team name (this
+   gives `<team>.cloudflareaccess.com`) and the **Free** plan (up to 50 users).
+2. **Access → Applications → Add an application → Self-hosted.**
+   - Name: `Pie Town admin`
+   - Add two public hostnames: `pie-town-routes.pages.dev` with path `admin`, and
+     `pie-town-routes.pages.dev` with path `api`.
+   - Policy: **Allow**, Include → **Emails** → your email address.
+   - Login methods: **One-time PIN** is enough (a code emailed to you).
+3. Open the application's overview and copy the **Application Audience (AUD) Tag**.
+4. In `wrangler.toml` set:
+   ```toml
+   ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
+   ACCESS_AUD = "<the AUD tag>"
+   ```
+5. `npx wrangler pages deploy` again. Open https://pie-town-routes.pages.dev/admin/, sign in
+   with the emailed code, and the route list loads.
+
+Both locks matter: Access keeps strangers away from the page, and every API call also checks
+Access's signed token itself (`src/access.ts`), so a misconfigured Access app can't open it up.
+
+## Everyday use
+
+- Edit a stop: pick the route, filter (e.g. **Missing hours**), tap a stop, fill in hours in
+  OpenStreetMap syntax. Loose input like `7am-9pm daily` is refused with a one-click
+  suggestion (`Mo-Su 07:00-21:00`); the preview shows the next 7 days in the stop's time zone.
+  Typed hours default to source **Phone call**.
+- **Closed** leaves a stop out of route files (history kept).
+- **Publish** when you're done editing: Karoos see the new version within 30 minutes, or right
+  away with **Check for update** on the Karoo.
+- Add a route: build it with the prep tool, then `npm run seed -- <file> --remote`.
+
+## Local development
+
+```powershell
+copy .dev.vars.example .dev.vars   # DEV_NO_AUTH=1: skip Access on localhost only
+npm run migrate:local
+npm run seed -- ..\tools\prep\out\fc-steamboat.json --local
+npm run dev                         # http://localhost:8788/admin/
+npm test                            # Access tokens, strict hours, publish, seed
+```
+
+## Notes
+
+- Sun-relative hours (`sunrise-sunset`) can't be computed in a Worker (no local time zone);
+  they publish as unknown. The prep tool still evaluates them.
+- `PUBLIC_BASE_URL` (optional var) fixes the address written into route files'
+  `updateUrl`; by default it's the site's address with any `<hash>.` deployment prefix removed.
