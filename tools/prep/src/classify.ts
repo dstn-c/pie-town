@@ -1,6 +1,6 @@
 // OSM tags → resupply categories. One element can yield several categories
 // (e.g. a campground that has drinking water is lodging and water).
-// Keep the tag list in sync with FILTERS in overpass.ts.
+// Keep the tag list in sync with POI_TAGS in tags.ts.
 
 import type { Category } from "./schema.ts";
 

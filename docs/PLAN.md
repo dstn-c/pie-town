@@ -56,7 +56,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] Support known routes (e.g., Tour Divide) as shared presets
 
 ### 3.2 POI discovery
-- [~] Query Overpass API for POIs within configurable corridor (default ~1 km) — code and tests done; needs a first live run
+- [~] Fetch POIs within configurable corridor (default ~1 km) — local Geofabrik extract via osmium (`npm run extract`, `--osm`), Overpass optional; code and tests done; needs a first real run on the Tour Divide extracts
   - [x] Food: convenience, supermarket, restaurant, cafe, fast_food, fuel (with shop)
   - [x] Water: drinking_water, springs (flagged), campground water
   - [x] Lodging (optional): motel, hotel, campsite
@@ -246,6 +246,8 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-09 | Precomputed-hours fields: route-level `hoursWindow` + per-POI `open` / `openUnknown`, `[start, end)` UTC epoch-minute pairs; `null` = no hours or not evaluable (Unknown). Window = 00:00 UTC on `--race-start` to 12:00 UTC after the last day (`--race-days`, default 45). Open spans rounded inwards, unknown spans outwards | One window per route instead of per POI (the research draft) saves space; the Kotlin loader passes it to each `HoursIntervals`. PR #18's validator needs these keys added when merged |
 | 2026-12-09 | opening_hours.js is evaluated per POI zone by setting `process.env.TZ` at runtime (POIs grouped by tz, original TZ restored); coordinates are passed as strings; PH country comes from the zone (us/ca/mx), no state | Verified: Node applies runtime TZ changes; numeric lat/lon silently gives 06:00/18:00 sunrise/sunset. State-only holidays are missed — acceptable for v0 |
 | 2026-12-09 | Measured size (synthetic 2,500 POIs, 10 hours patterns): 45 days 3.5 MiB pretty / 2.3 MiB compact; 60 days 4.3 / 2.9 MiB; expansion ≈ 1 s | Well under the 10 MiB budget. Real data will gzip worse than the synthetic set |
+| 2026-12-09 | POI source: Geofabrik region extracts, filtered with `osmium tags-filter` and exported as GeoJSONSeq (`npm run extract`), read by `prep --osm`. Overpass stays as an optional source. One tag list (`src/tags.ts`) drives both | overpass-api.de banned a single small query and asks automated users to self-host; mirrors were broken. osm2pgsql/PostGIS is too heavy for a tool run a few times a year and doesn't help the D1 backend. Extracts are daily-fresh and repeatable. osmium is an external binary (apt/brew/conda) |
+| 2026-12-09 | Overpass replies with an `error` field, a ban/quota/runtime `remark`, no `elements`, or non-JSON throw and are never cached | They come back as HTTP 200; treating them as empty results would silently drop every stop on that chunk |
 
 ---
 

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<osm version="0.6" generator="hand-written">
+  <node id="1" version="1" lat="45.05" lon="-110.003">
+    <tag k="shop" v="convenience"/><tag k="name" v="Mercantile"/><tag k="opening_hours" v="Mo-Su 08:00-20:00"/>
+  </node>
+  <node id="2" version="1" lat="45.07" lon="-110.001"><tag k="natural" v="spring"/></node>
+  <node id="3" version="1" lat="45.08" lon="-110.6"><tag k="amenity" v="cafe"/><tag k="name" v="Far Away Cafe"/></node>
+  <node id="4" version="1" lat="45.06" lon="-110.002"><tag k="highway" v="stop"/></node>
+  <node id="10" version="1" lat="45.090" lon="-110.002"/>
+  <node id="11" version="1" lat="45.090" lon="-110.000"/>
+  <node id="12" version="1" lat="45.092" lon="-110.000"/>
+  <node id="13" version="1" lat="45.092" lon="-110.002"/>
+  <way id="20" version="1">
+    <nd ref="10"/><nd ref="11"/><nd ref="12"/><nd ref="13"/><nd ref="10"/>
+    <tag k="tourism" v="camp_site"/><tag k="name" v="Creek Campground"/><tag k="drinking_water" v="yes"/>
+  </way>
+  <node id="30" version="1" lat="45.030" lon="-110.004"/>
+  <node id="31" version="1" lat="45.030" lon="-110.002"/>
+  <node id="32" version="1" lat="45.031" lon="-110.002"/>
+  <node id="33" version="1" lat="45.031" lon="-110.004"/>
+  <way id="40" version="1"><nd ref="30"/><nd ref="31"/><nd ref="32"/><nd ref="33"/><nd ref="30"/></way>
+  <relation id="50" version="1">
+    <member type="way" ref="40" role="outer"/>
+    <tag k="type" v="multipolygon"/><tag k="tourism" v="motel"/><tag k="name" v="Divide Motel"/>
+  </relation>
+</osm>

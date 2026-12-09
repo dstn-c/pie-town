@@ -77,3 +77,19 @@ test("fetchPois merges elements returned by overlapping chunks", async () => {
   assert.equal(els.length, 2);
   assert.equal(f.calls.length, 2);
 });
+
+test("runQuery throws (and caches nothing) when Overpass returns an error as HTTP 200", async () => {
+  const cacheDir = mkdtempSync(join(tmpdir(), "prep-cache-"));
+  for (const body of [
+    JSON.stringify({ error: "Your queries are permanently banned from overpass-api.de." }),
+    JSON.stringify({ remark: "You are banned: quota exceeded" }),
+    JSON.stringify({ version: 0.6 }),
+    "<html>Too busy</html>",
+  ]) {
+    await assert.rejects(
+      runQuery(body, { cacheDir, fetchImpl: fakeFetch([{ status: 200, body }]).impl, sleep: noSleep }),
+      /Overpass/,
+    );
+  }
+  assert.equal(readdirSync(cacheDir).length, 0);
+});

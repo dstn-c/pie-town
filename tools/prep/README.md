@@ -1,7 +1,7 @@
 # Pie Town prep tool
 
-GPX → OSM resupply POIs along the route (via Overpass) → route data JSON
-(`docs/PLAN.md` §6) for the Karoo extension.
+GPX → OSM resupply POIs along the route (from a local OSM extract, or
+Overpass) → route data JSON (`docs/PLAN.md` §6) for the Karoo extension.
 
 Requires Node 22.6 or newer. TypeScript runs directly through Node's type
 stripping, so there is no build step.
@@ -10,7 +10,9 @@ stripping, so there is no build step.
 cd tools/prep
 npm install
 npm test
-npm run prep -- --gpx ~/routes/tour-divide.gpx --route-id tour-divide-2027
+npm run extract -- --preset tour-divide      # once a week at most; see below
+npm run prep -- --gpx ~/routes/tour-divide.gpx --route-id tour-divide-2027 \
+  --osm .cache/osm/*.geojsonseq
 ```
 
 Output goes to `out/<route-id>.json`. The command also prints a report with
@@ -22,6 +24,7 @@ order: your phone-call list) and any `opening_hours` values that don't parse.
 | `--corridor <m>` | `1000` | Max distance from the route |
 | `--out <file>` | `out/<route-id>.json` | |
 | `--version <n>` | previous output's version + 1 | |
+| `--osm <file>` | | POIs from `npm run extract` (`.geojsonseq`); repeatable. Without it, POIs come from Overpass |
 | `--overpass-url <url>` | overpass-api.de | Use a mirror if the main instance is busy |
 | `--cache-dir <dir>` | `.cache/overpass` | Responses are cached by query; rerunning is free |
 | `--offline` | | Cached responses only |
@@ -30,6 +33,35 @@ order: your phone-call list) and any `opening_hours` values that don't parse.
 | `--checklist <file>` | `out/<route-id>.calls.csv` | Phone-call checklist to write |
 | `--race-start <date>` | | First ride day, `YYYY-MM-DD`. Precomputes hours for the Karoo (below) |
 | `--race-days <n>` | `45` | Length of the hours window |
+
+## POI source: local OSM extract (recommended)
+
+The public Overpass server is overloaded and bans heavy users, so the
+recommended source is a local extract:
+
+```sh
+npm run extract -- --preset tour-divide            # AB, BC, MT, ID, WY, CO, NM
+npm run extract -- --region us/montana             # any Geofabrik path under north-america/
+npm run extract -- --pbf ~/osm/some-area.osm.pbf   # a file you already have
+```
+
+For each region this downloads `<region>-latest.osm.pbf` from
+[Geofabrik](https://download.geofabrik.de/) into `.cache/geofabrik/` (checked
+against Geofabrik's `.md5`, reused for `--max-age` days, default 7), keeps only
+the tags the classifier uses (`src/tags.ts`) with `osmium tags-filter`, and
+writes `.cache/osm/<region>.geojsonseq` with `osmium export`. The downloads
+total a few hundred MB; the filtered files are a few MB. `prep --osm` keeps
+only POIs within `--corridor` of the route, and merges POIs that appear in two
+neighbouring extracts.
+
+Needs [osmium-tool](https://osmcode.org/osmium-tool/) on `PATH`: `apt install
+osmium-tool`, `brew install osmium-tool`, or on Windows `conda install -c
+conda-forge osmium-tool` (or run it in WSL). Behind an HTTPS proxy, set
+`NODE_USE_ENV_PROXY=1` so Node's `fetch` uses it.
+
+Overpass is still available (omit `--osm`). An Overpass error reply — a ban,
+quota or timeout, which Overpass sends as HTTP 200 — now fails the run instead
+of being cached as "no POIs".
 
 ## Hours: phone calls, edits and community sheets
 

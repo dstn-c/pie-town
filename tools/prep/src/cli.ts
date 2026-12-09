@@ -1,7 +1,8 @@
-// pie-town prep CLI: GPX → Overpass POIs → route data JSON.
+// pie-town prep CLI: GPX → OSM POIs (local extract or Overpass) → route data JSON.
 //
 //   npm run prep -- --gpx route.gpx --route-id tour-divide-2027 [--corridor 1000]
 //                   [--out out/tour-divide-2027.json] [--version N]
+//                   [--osm .cache/osm/montana.geojsonseq ...]   (from `npm run extract`)
 //                   [--overpass-url URL] [--cache-dir .cache/overpass] [--offline]
 //                   [--community sheet.csv ...] [--overrides calls.csv] [--checklist file.csv]
 //                   [--race-start YYYY-MM-DD [--race-days N]]
@@ -18,7 +19,8 @@ import { loadHoursChecker, loadOpeningHours, loadTzLookup } from "./deps.ts";
 import { expandAll, raceWindow, stringifyRouteData } from "./hours-expand.ts";
 import { M_PER_MILE } from "./geo.ts";
 import { parseGpx } from "./gpx.ts";
-import { DEFAULT_OVERPASS_URL, fetchPois } from "./overpass.ts";
+import { loadOsmFiles } from "./osm-file.ts";
+import { DEFAULT_OVERPASS_URL, fetchPois, type OsmElement } from "./overpass.ts";
 import { buildRoute, overpassChunks, SegmentIndex } from "./route.ts";
 
 const SIMPLIFY_TOLERANCE_M = 100;
@@ -31,6 +33,8 @@ const USAGE = `Usage: npm run prep -- --gpx <file> --route-id <id> [options]
   --corridor <m>        Max distance from the route, metres (default 1000)
   --out <file>          Output JSON (default out/<route-id>.json)
   --version <n>         Data version (default: previous output's version + 1, else 1)
+  --osm <file>          POIs from a local extract (.geojsonseq from "npm run extract");
+                        repeatable. Recommended. Without it, POIs come from Overpass
   --overpass-url <url>  Overpass endpoint (default ${DEFAULT_OVERPASS_URL})
   --cache-dir <dir>     Overpass response cache (default .cache/overpass)
   --offline             Use cached Overpass responses only
@@ -97,6 +101,7 @@ async function main(): Promise<void> {
       corridor: { type: "string", default: "1000" },
       out: { type: "string" },
       version: { type: "string" },
+      osm: { type: "string", multiple: true, default: [] },
       "overpass-url": { type: "string", default: DEFAULT_OVERPASS_URL },
       "cache-dir": { type: "string", default: join(".cache", "overpass") },
       offline: { type: "boolean", default: false },
@@ -139,17 +144,25 @@ async function main(): Promise<void> {
       `${(route.lengthM / M_PER_MILE).toFixed(1)} mi, ${Math.round(route.gainM)} m gain, ${gpx.waypoints.length} waypoints`,
   );
 
-  const chunks = overpassChunks(route, SIMPLIFY_TOLERANCE_M, CHUNK_M);
-  const elements = await fetchPois(
-    chunks.map((c) => c.points),
-    corridorM + SIMPLIFY_TOLERANCE_M,
-    {
-      url: values["overpass-url"],
-      cacheDir: values["cache-dir"],
-      offline: values.offline,
-      log: (m) => console.error(m),
-    },
-  );
+  const index = new SegmentIndex(route);
+  let elements: OsmElement[];
+  if (values.osm.length > 0) {
+    const r = await loadOsmFiles(values.osm, index, corridorM);
+    for (const f of r.reports) console.error(`${f.file}: ${f.features} POI features, ${f.kept} near the route`);
+    elements = r.elements;
+  } else {
+    const chunks = overpassChunks(route, SIMPLIFY_TOLERANCE_M, CHUNK_M);
+    elements = await fetchPois(
+      chunks.map((c) => c.points),
+      corridorM + SIMPLIFY_TOLERANCE_M,
+      {
+        url: values["overpass-url"],
+        cacheDir: values["cache-dir"],
+        offline: values.offline,
+        log: (m) => console.error(m),
+      },
+    );
+  }
 
   const { data: built, report, extras } = buildRouteData({
     route,
@@ -163,7 +176,6 @@ async function main(): Promise<void> {
   });
   let data = built;
 
-  const index = new SegmentIndex(route);
   const communityReports: CommunityReport[] = [];
   for (const file of values.community) {
     const rows = readTable(await readFile(file, "utf8"));

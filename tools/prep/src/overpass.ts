@@ -6,6 +6,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import type { LatLon } from "./geo.ts";
+import { overpassFilters } from "./tags.ts";
 
 export const DEFAULT_OVERPASS_URL = "https://overpass-api.de/api/interpreter";
 
@@ -18,13 +19,8 @@ export interface OsmElement {
   tags?: Record<string, string>;
 }
 
-/** Tag filters for everything the classifier can use. Keep in sync with classify.ts. */
-const FILTERS = [
-  `[amenity~"^(restaurant|cafe|fast_food|fuel|drinking_water|water_point)$"]`,
-  `[shop~"^(convenience|supermarket|general|bicycle)$"]`,
-  `[natural=spring]`,
-  `[tourism~"^(hotel|motel|guest_house|hostel|camp_site)$"]`,
-];
+/** Tag filters for everything the classifier can use (see tags.ts). */
+const FILTERS = overpassFilters();
 
 export function buildQuery(points: LatLon[], radiusM: number, timeoutS = 180): string {
   const coords = points.map((p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`).join(",");
@@ -109,13 +105,24 @@ export async function runQuery(query: string, opts: OverpassOptions = {}): Promi
   throw new Error(`Overpass failed after ${maxAttempts} attempts (${lastErr})`);
 }
 
-function parseResponse(text: string): OsmElement[] {
-  const json = JSON.parse(text) as { elements?: OsmElement[]; remark?: string };
-  // Overpass reports timeouts/out-of-memory as HTTP 200 with a `remark`.
-  if (json.remark && /error|timed out|runtime/i.test(json.remark)) {
+export function parseResponse(text: string): OsmElement[] {
+  let json: { elements?: OsmElement[]; remark?: string; error?: unknown };
+  try {
+    json = JSON.parse(text);
+  } catch {
+    throw new Error(`Overpass returned non-JSON: ${text.slice(0, 200)}`);
+  }
+  // Overpass reports bans, quota and runtime failures as HTTP 200 with an
+  // `error` or `remark` field. These must throw: treating them as "no POIs"
+  // would cache an empty result and silently drop every stop on that chunk.
+  if (json.error !== undefined) {
+    throw new Error(`Overpass error: ${typeof json.error === "string" ? json.error : JSON.stringify(json.error)}`);
+  }
+  if (json.remark && /error|timed out|runtime|banned|quota|rate.?limit/i.test(json.remark)) {
     throw new Error(`Overpass error: ${json.remark}`);
   }
-  return json.elements ?? [];
+  if (!Array.isArray(json.elements)) throw new Error("Overpass response has no elements array");
+  return json.elements;
 }
 
 /** Runs all chunk queries in order and merges elements by type/id. */

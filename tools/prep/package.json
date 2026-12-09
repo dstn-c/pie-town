@@ -9,6 +9,7 @@
   },
   "scripts": {
     "prep": "node --experimental-strip-types --no-warnings src/cli.ts",
+    "extract": "node --experimental-strip-types --no-warnings src/osm-extract.ts",
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
     "typecheck": "tsc -p ."
   },
