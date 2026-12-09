@@ -39,7 +39,7 @@ Goal: "live-ish" updates via a curated file.
 ### v2 — Live backend
 Goal: automatic updates from riders ahead + tracker feeds.
 
-- [ ] Cloudflare Worker + D1 backend
+- [~] Cloudflare Worker + D1 backend — `server/` (PR #23): Pages Functions + D1 on `pie-town-routes`; stop store, admin, publish
 - [ ] Device event upload (stop events)
   - [ ] Rider open/closed report: stopped ≥ 3 min within ~150 m of a POI → one-tap "open? ✓ / ✗" on the Resupply field (or a bonus action); infer "probably open" from a long stop. Queue on device, upload small reports via `MakeHttpRequest` when connected; store-level only, never the GPS track. Server keeps them as `rider_report` with time-decaying confidence
 - [ ] Route status pull endpoint
@@ -136,7 +136,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - Pages / R2 for static route files and admin UI
 - Optional: Hono router
 
-### 5.2 Data model (draft)
+### 5.2 Data model (draft; as built in `server/migrations/0001_init.sql`: `stops`, `routes`, `route_stops`, `route_versions`, `changes`)
 - `stores` — id, name, lat, lon, category, hours (OSM syntax), hours_source, hours_verified_at, notes, updated_at
 - `routes` — id, name, version, geometry ref
 - `route_stores` — route_id, store_id, route_mile, detour_m
@@ -150,7 +150,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] `GET /routes/:id` — full route data JSON
 - [ ] Stop store keyed by stop id (`osm:node/…`, `gpx:…`), not by route: hours, notes, closed flag, rider reports, versioned
 - [ ] `GET /stops?bbox=…` (or tiles) and `GET /stops/changes?since=<version>&ids=…|bbox=…` for small deltas
-- [ ] Admin: edit store hours / notes, mark closed, review flagged reports
+- [~] Admin: edit store hours / notes, mark closed, review flagged reports — edit / closed / history / publish built (PR #23); flagged reports wait for device events
 
 ### 5.4 Tracker ingestion
 - [ ] **Get permission** from Trackleaders / race org before using feeds
@@ -220,6 +220,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | Route updates: the route file carries `updateUrl` (prep `--update-base`); the extension checks that `latest.json` at start, every 30 min and on demand, whenever connected. Manifest and route files ≤ 90 kB via karoo-ext `MakeHttpRequest` (Wi-Fi or phone); larger files via the app's own HTTP client (Wi-Fi). Download → `.tmp` → verify bytes / SHA-256 / parse / routeId+version → rename into `files/routes/`; keep 2 versions. Active file = routeId of the most recently written file, highest version | Answers the open "how does the rider pick the URL" question from PR #18 for v0/v1: push once, then self-updating. Small files can update mid-ride over the phone |
 | 2026-12-09 | **Stops are shared data, matched to any route.** The server keeps stops by id and area (hours, notes, closed flag, rider reports); the Karoo places them on whatever route it is navigating using `routePolyline`, and pulls changes for the stops it holds. Per-route files stay for curated race lists and for v0 until on-device matching lands | Riders use their own routes; phone-call edits and rider reports should reach everyone passing a stop, not one route file. Answers §7 "route matching" |
 | 2026-12-09 | Hosting live: Cloudflare Pages project `pie-town-routes` (https://pie-town-routes.pages.dev), deployed with `npx wrangler pages deploy <site> --project-name pie-town-routes` (production branch `main`). End-to-end update tested on a Karoo 3: fc-steamboat v2 → v3 published, found, downloaded, verified and switched to from the status screen. Headers as designed (`latest.json` no-cache; versioned files immutable) | v0/v1 delivery path works on real hardware |
+| 2026-12-09 | Server v2 starts as Pages Functions + D1 on the same project as the route files (`pie-town-routes`): public `/<route>/latest.json` and versioned files are rebuilt from D1 on Publish (same URLs, Karoo unchanged); `/admin` + `/api` behind Cloudflare Access, and the API also verifies the Access JWT (unconfigured = locked). Hours entered in the admin must be clean opening_hours syntax (any opening_hours.js warning is an error; the prettified value is offered). Hours spans are computed zone-free (`expandOneZoned`) so Workers (UTC) match the prep tool exactly; sun-relative hours publish as unknown on the server | One deploy, no CORS, no change on the device; strictness because opening_hours.js silently misreads loose input ("7 till 7" → "7-7") |
 
 ---
 
