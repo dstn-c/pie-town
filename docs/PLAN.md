@@ -33,7 +33,7 @@ Goal: prove the core field is useful on a real long ride.
 Goal: "live-ish" updates via a curated file.
 
 - [ ] Host route JSON on Cloudflare Pages / R2
-- [~] Extension checks for newer version when online
+- [x] Extension checks for newer version when online
 - [ ] Manual curation workflow (edit file → publish)
 
 ### v2 — Live backend
@@ -219,6 +219,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | First install on a Karoo 3 (k24): `:app` built in Android Studio with no code changes; route file pushed with adb and loaded (1,262 POIs, hours window Jun 11 – Jul 26). Android Studio must open `karoo/` (not `karoo/app`) and needs a Gradle JDK of 17–23 (Gradle 8.13 rejects JDK 25) | Recorded so the next setup is quick; on-route field test still to do |
 | 2026-12-09 | Route updates: the route file carries `updateUrl` (prep `--update-base`); the extension checks that `latest.json` at start, every 30 min and on demand, whenever connected. Manifest and route files ≤ 90 kB via karoo-ext `MakeHttpRequest` (Wi-Fi or phone); larger files via the app's own HTTP client (Wi-Fi). Download → `.tmp` → verify bytes / SHA-256 / parse / routeId+version → rename into `files/routes/`; keep 2 versions. Active file = routeId of the most recently written file, highest version | Answers the open "how does the rider pick the URL" question from PR #18 for v0/v1: push once, then self-updating. Small files can update mid-ride over the phone |
 | 2026-12-09 | **Stops are shared data, matched to any route.** The server keeps stops by id and area (hours, notes, closed flag, rider reports); the Karoo places them on whatever route it is navigating using `routePolyline`, and pulls changes for the stops it holds. Per-route files stay for curated race lists and for v0 until on-device matching lands | Riders use their own routes; phone-call edits and rider reports should reach everyone passing a stop, not one route file. Answers §7 "route matching" |
+| 2026-12-09 | Hosting live: Cloudflare Pages project `pie-town-routes` (https://pie-town-routes.pages.dev), deployed with `npx wrangler pages deploy <site> --project-name pie-town-routes` (production branch `main`). End-to-end update tested on a Karoo 3: fc-steamboat v2 → v3 published, found, downloaded, verified and switched to from the status screen. Headers as designed (`latest.json` no-cache; versioned files immutable) | v0/v1 delivery path works on real hardware |
 
 ---
 
