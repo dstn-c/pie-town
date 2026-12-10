@@ -18,6 +18,8 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import pietown.core.hours.HoursIntervals
+import pietown.core.hours.SquareHours
 import pietown.core.match.Fixes
 import pietown.core.match.RouteLine
 import pietown.core.match.StopFix
@@ -41,7 +43,8 @@ import timber.log.Timber
  *
  * Riders' fixes (GET /fixes for the route's squares) replace the OpenStreetMap versions of the
  * stops people edited, drop closed ones, and add stops that are only on the website.
- * Opening hours use the on-device parser; the ~4% it can't read show as unknown.
+ * Opening hours use the on-device parser; for the ~4% it can't read, the server's precomputed
+ * spans (/tiles/v2/hours/<square>.json, listed on squares.txt's third line) are used.
  */
 object NavigatedStops {
     sealed interface State {
@@ -58,6 +61,8 @@ object NavigatedStops {
             val at: Instant,
             /** Riders' fixes applied, or null if they couldn't be fetched (none saved either). */
             val fixes: Int? = null,
+            /** Server-computed hours by OSM element ("osm:node/1"), for hours the device can't read. */
+            val hours: Map<String, HoursIntervals> = emptyMap(),
         ) : State
     }
 
@@ -108,7 +113,7 @@ object NavigatedStops {
      * into (1 = the whole file; more = /tiles/v2/parts/<square>.<n>.json, for squares over the
      * Karoo's 100 KB download limit).
      */
-    private class SquareList(val builtAtMs: Long, val parts: Map<String, Int>, val fetchedMs: Long)
+    private class SquareList(val builtAtMs: Long, val parts: Map<String, Int>, val fetchedMs: Long, val withHours: Set<String> = emptySet())
 
     @Volatile private var squareList: SquareList? = null
 
@@ -134,7 +139,8 @@ object NavigatedStops {
         SquareList(Instant.parse(lines[0].trim()).toEpochMilli(),
             lines.getOrNull(1)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.associate {
                 it.substringBefore('*') to (it.substringAfter('*', "1").toIntOrNull() ?: 1)
-            } ?: emptyMap(), fetchedMs)
+            } ?: emptyMap(), fetchedMs,
+            lines.getOrNull(2)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet())
     } catch (e: RuntimeException) {
         null
     }
@@ -144,11 +150,12 @@ object NavigatedStops {
         val list = squareList(karoo, dir)
         // In route order; with the list, only squares that have stops (most squares are empty).
         val cells = RouteMatcher.cellsNear(line).filter { list == null || it in list.parts }
-        // One file per square, or per piece of a split square.
+        // One file per square, or per piece of a split square, plus the server's hours for the
+        // squares that have stops the device can't read (paths under hours/).
         val files = cells.flatMap { cell ->
             val n = list?.parts?.get(cell) ?: 1
             if (n <= 1) listOf(cell to "$cell.json") else (1..n).map { cell to "parts/$cell.$it.json" }
-        }
+        } + cells.filter { list != null && it in list.withHours }.map { it to "hours/$it.json" }
         val texts = arrayOfNulls<String>(files.size)
         val stale = AtomicInteger()
         val done = AtomicInteger()
@@ -167,16 +174,17 @@ object NavigatedStops {
             }
         }.awaitAll()
         val records = ArrayList<TileRecord>()
+        val hours = HashMap<String, HoursIntervals>()
         val missingCells = HashSet<String>()
         files.forEachIndexed { i, (cell, path) ->
             val text = texts[i]
-            if (text == null) { missingCells += cell; return@forEachIndexed }
+            if (text == null) { if (!path.startsWith("hours/")) missingCells += cell; return@forEachIndexed }
             try {
-                records += TileRecord.parseTile(text)
+                if (path.startsWith("hours/")) hours += SquareHours.parse(text) else records += TileRecord.parseTile(text)
             } catch (e: RuntimeException) {
                 Timber.w(e, "Square $path didn't parse")
                 File(dir, path).delete()
-                missingCells += cell
+                if (!path.startsWith("hours/")) missingCells += cell
             }
         }
         val missing = missingCells.size
@@ -184,7 +192,9 @@ object NavigatedStops {
         val fixes = fixes(karoo, dir, RouteMatcher.cellsNear(line).toList())
         val pois = if (fixes != null) Fixes.apply(line, built, fixes) else built
         Timber.i("Stops: ${pois.size} from ${cells.size} squares ($missing missing, ${stale.get()} stale), ${fixes?.size ?: "no"} fixes")
-        _state.value = State.Ready(line, pois, cells.size, missing, stale.get(), Instant.now(), fixes?.size)
+        // A rider's fix replaces the stop's hours, so the server's spans for it no longer apply.
+        fixes?.forEach { hours.remove(it.id.substringBefore('#')) }
+        _state.value = State.Ready(line, pois, cells.size, missing, stale.get(), Instant.now(), fixes?.size, hours)
         missing
     }
 
@@ -215,7 +225,7 @@ object NavigatedStops {
     /** Downloads one square and saves it; null if it couldn't be fetched. An empty square is saved as []. */
     private suspend fun download(karoo: KarooSystemService, path: String, file: File): String? = try {
         val text = String(RouteDownloader.get(karoo, "$BASE$path"), Charsets.UTF_8)
-        TileRecord.parseTile(text) // check before saving
+        if (path.startsWith("hours/")) SquareHours.parse(text) else TileRecord.parseTile(text) // check before saving
         writeAtomically(file, text)
         text
     } catch (e: kotlinx.coroutines.CancellationException) {

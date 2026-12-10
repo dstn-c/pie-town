@@ -20,7 +20,7 @@ import pietown.core.eta.PaceSource
 import pietown.core.eta.PositionSample
 import pietown.core.eta.RouteDistanceTracker
 import pietown.core.hours.IntervalHoursEvaluator
-import pietown.core.hours.SimpleHoursEvaluator
+import pietown.core.hours.LayeredHoursEvaluator
 import pietown.core.match.Geo
 import pietown.core.match.Polyline
 import pietown.core.model.PoiCategory
@@ -200,7 +200,12 @@ class ResupplyTracker(
         when {
             navigated is NavigatedStops.State.Ready -> {
                 pois = navigated.pois
-                evaluator = StatusEvaluator(SimpleHoursEvaluator())
+                val hoursById = pois.associate { it.id to it.hours }
+                val spans = navigated.hours
+                evaluator = StatusEvaluator(
+                    LayeredHoursEvaluator({ spans[it.substringBefore('#')] }, { hoursById[it] }),
+                    hoursKey = { it.id },
+                )
                 label = "Karoo route"
             }
             navigated is NavigatedStops.State.Finding -> {
