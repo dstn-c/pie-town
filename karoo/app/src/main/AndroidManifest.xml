@@ -21,6 +21,12 @@
             </intent-filter>
         </activity>
 
+        <!-- Stops ahead list: tap a stop to open the Karoo's pin screen (Navigate to). Opens from the
+             status screen or by tapping the Stops ahead field. -->
+        <activity
+            android:name=".StopsActivity"
+            android:exported="false" />
+
         <!-- The extension itself: Karoo discovers it through this intent filter. -->
         <service
             android:name=".PieTownExtension"

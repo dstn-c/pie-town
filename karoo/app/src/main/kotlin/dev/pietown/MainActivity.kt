@@ -89,6 +89,10 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, pad / 2)
         }
         catalogBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val stopsButton = Button(this).apply {
+            text = "Stops ahead (navigate to one)"
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity, StopsActivity::class.java)) }
+        }
         choose = Button(this).apply {
             text = "Choose a route"
             setOnClickListener { showCatalog() }
@@ -111,6 +115,7 @@ class MainActivity : Activity() {
             addView(status)
             addView(updateLine)
             addView(lineInfo)
+            addView(stopsButton)
             addView(reload)
             addView(check)
             addView(catalogLine)

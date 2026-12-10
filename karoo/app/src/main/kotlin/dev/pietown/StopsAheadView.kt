@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceModifier
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.action.actionStartActivity
 import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
@@ -49,7 +51,9 @@ private const val ROW_COMPACT_DP = 24f
 @Composable
 fun StopsAheadView(ui: ResupplyUi, heightDp: Float) {
     Box(
-        modifier = GlanceModifier.fillMaxSize().background(BG).padding(horizontal = 6.dp, vertical = 4.dp),
+        // Tap the field to open the Stops ahead screen (pick one, then Navigate to).
+        modifier = GlanceModifier.fillMaxSize().background(BG).padding(horizontal = 6.dp, vertical = 4.dp)
+            .clickable(actionStartActivity<StopsActivity>()),
         contentAlignment = Alignment.TopStart,
     ) {
         when (ui) {

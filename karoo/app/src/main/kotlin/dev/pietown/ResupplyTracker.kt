@@ -266,6 +266,7 @@ class ResupplyTracker(
             offRoute = toGoM == null || rejoinAt != null,
             ahead = ResupplySummary.ahead(statuses, shown, local, units, max = AHEAD_MAX),
         )
+        lastAhead = (_ui.value as ResupplyUi.Ready).ahead
     }
 
     /** What the Karoo reported and what Pie Town made of it, for the status screen. */
@@ -278,6 +279,10 @@ class ResupplyTracker(
 
     companion object {
         @Volatile var position: Position? = null
+            private set
+
+        /** The latest stops ahead, for the Stops ahead screen. */
+        @Volatile var lastAhead: List<pietown.core.status.AheadLine> = emptyList()
             private set
 
         const val TICK_MS = 15_000L
