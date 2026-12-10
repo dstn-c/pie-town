@@ -93,6 +93,10 @@ class MainActivity : Activity() {
             text = "Stops ahead (navigate to one)"
             setOnClickListener { startActivity(android.content.Intent(this@MainActivity, StopsActivity::class.java)) }
         }
+        val regionsButton = Button(this).apply {
+            text = "Regions (download before a trip)"
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity, RegionsActivity::class.java)) }
+        }
         choose = Button(this).apply {
             text = "Choose a route"
             setOnClickListener { showCatalog() }
@@ -116,6 +120,7 @@ class MainActivity : Activity() {
             addView(updateLine)
             addView(lineInfo)
             addView(stopsButton)
+            addView(regionsButton)
             addView(reload)
             addView(check)
             addView(catalogLine)

@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.withPermit
 import pietown.core.hours.HoursIntervals
 import pietown.core.hours.SquareHours
 import pietown.core.match.Fixes
+import pietown.core.match.Geo
 import pietown.core.match.RouteLine
 import pietown.core.match.StopFix
 import pietown.core.match.RouteMatcher
@@ -85,7 +86,7 @@ object NavigatedStops {
 
     fun start(context: Context, karoo: KarooSystemService, scope: CoroutineScope) {
         if (job != null) return
-        val dir = File(RouteStore.baseDir(context), "squares/v2").apply { mkdirs() }
+        val dir = squaresDir(context)
         job = scope.launch {
             NavigatedLine.info.collectLatest { info ->
                 val line = NavigatedLine.line
@@ -145,34 +146,60 @@ object NavigatedStops {
         null
     }
 
-    /** Loads the squares along [line], builds its stops, publishes them. Returns squares still missing. */
-    private suspend fun find(karoo: KarooSystemService, dir: File, line: RouteLine): Int = coroutineScope {
-        val list = squareList(karoo, dir)
-        // In route order; with the list, only squares that have stops (most squares are empty).
-        val cells = RouteMatcher.cellsNear(line).filter { list == null || it in list.parts }
-        // One file per square, or per piece of a split square, plus the server's hours for the
-        // squares that have stops the device can't read (paths under hours/).
-        val files = cells.flatMap { cell ->
+    /**
+     * One file per square, or per piece of a split square, plus the server's hours for the
+     * squares that have stops the device can't read (paths under hours/). Pairs of (square, path).
+     */
+    private fun filesFor(list: SquareList?, cells: List<String>): List<Pair<String, String>> =
+        cells.flatMap { cell ->
             val n = list?.parts?.get(cell) ?: 1
             if (n <= 1) listOf(cell to "$cell.json") else (1..n).map { cell to "parts/$cell.$it.json" }
         } + cells.filter { list != null && it in list.withHours }.map { it to "hours/$it.json" }
-        val texts = arrayOfNulls<String>(files.size)
+
+    private class Loaded(val texts: Array<String?>, val stale: AtomicInteger, val failed: Int)
+
+    /**
+     * Makes sure [paths] are on the device: a saved copy is used while fresh (under a week old and
+     * newer than the stop map), else downloaded, else the old copy (counted as stale). With
+     * [keepText] false nothing is read back (region downloads), only fetched and saved.
+     */
+    private suspend fun loadFiles(
+        karoo: KarooSystemService, dir: File, list: SquareList?, paths: List<String>, keepText: Boolean,
+        progress: (Int, Int) -> Unit,
+    ): Loaded = coroutineScope {
+        val texts = arrayOfNulls<String>(paths.size)
         val stale = AtomicInteger()
+        val failed = AtomicInteger()
         val done = AtomicInteger()
         val gate = Semaphore(PARALLEL)
-        files.mapIndexed { i, (_, path) ->
+        paths.mapIndexed { i, path ->
             async {
                 gate.withPermit {
                     val file = File(dir, path)
                     val age = System.currentTimeMillis() - file.lastModified()
                     val fresh = file.exists() && age < REFRESH_MS && (list == null || file.lastModified() > list.builtAtMs)
-                    texts[i] = if (fresh) file.readText() else download(karoo, path, file)
-                        ?: file.takeIf { it.exists() }?.readText()?.also { stale.incrementAndGet() }
-                    val n = done.incrementAndGet()
-                    if (_state.value !is State.Ready) _state.value = State.Finding(n, files.size)
+                    val text = if (fresh) (if (keepText) file.readText() else "") else download(karoo, path, file)
+                        ?: file.takeIf { it.exists() }?.let { stale.incrementAndGet(); if (keepText) it.readText() else "" }
+                    if (text == null) failed.incrementAndGet()
+                    if (keepText) texts[i] = text
+                    progress(done.incrementAndGet(), paths.size)
                 }
             }
         }.awaitAll()
+        Loaded(texts, stale, failed.get())
+    }
+
+    /** Loads the squares along [line], builds its stops, publishes them. Returns squares still missing. */
+    private suspend fun find(karoo: KarooSystemService, dir: File, line: RouteLine): Int = coroutineScope {
+        val list = squareList(karoo, dir)
+        // In route order; with the list, only squares that have stops (most squares are empty).
+        val cells = RouteMatcher.cellsNear(line).filter { list == null || it in list.parts }
+        val files = filesFor(list, cells)
+        val loaded = loadFiles(karoo, dir, list, files.map { it.second }, keepText = true) { n, total ->
+            if (_state.value !is State.Ready) _state.value = State.Finding(n, total)
+        }
+        val texts = loaded.texts
+        val stale = loaded.stale
         val records = ArrayList<TileRecord>()
         val hours = HashMap<String, HoursIntervals>()
         val missingCells = HashSet<String>()
@@ -216,10 +243,85 @@ object NavigatedStops {
             } catch (e: Exception) {
                 Timber.w("Fixes: ${e.message}")
                 file.takeIf { it.exists() }?.readText()
-            } ?: return null
-            out += try { Fixes.parse(text) } catch (e: RuntimeException) { return null }
+            }
+            out += if (text != null) {
+                try { Fixes.parse(text) } catch (e: RuntimeException) { return null }
+            } else {
+                // Offline and never fetched for this route: use any saved fixes for these squares
+                // (from other routes or a region download).
+                savedFixes(dir, chunk.toSet()) ?: return null
+            }
         }
-        return out
+        return out.distinctBy { it.id }
+    }
+
+    /** Every saved fix in [cells], newest file first; null if none were ever saved. */
+    private fun savedFixes(dir: File, cells: Set<String>): List<StopFix>? {
+        val files = dir.listFiles { f -> f.name.startsWith("fixes-") && f.name.endsWith(".json") }
+            ?.sortedByDescending { it.lastModified() } ?: return null
+        if (files.isEmpty()) return null
+        val seen = HashSet<String>()
+        return files.flatMap { f -> runCatching { Fixes.parse(f.readText()) }.getOrDefault(emptyList()) }
+            .filter { Geo.cellOf(it.lat, it.lon) in cells && seen.add(it.id) }
+    }
+
+    // --- Regions: whole states before a trip (PLAN §5c step 4) ---
+
+    data class Region(val id: String, val name: String, val squares: List<String>, val bytes: Long)
+
+    fun squaresDir(context: Context) = File(RouteStore.baseDir(context), "squares/v2").apply { mkdirs() }
+
+    /** The regions on offer (/tiles/v2/regions.json), saved for offline; null if never fetched. */
+    suspend fun regions(karoo: KarooSystemService, context: Context): List<Region>? {
+        val file = File(squaresDir(context), "regions.json")
+        val text = try {
+            String(RouteDownloader.get(karoo, "${BASE}regions.json"), Charsets.UTF_8).also { parseRegions(it); writeAtomically(file, it) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Timber.w("Regions: ${e.message}")
+            file.takeIf { it.exists() }?.readText()
+        } ?: return null
+        return runCatching { parseRegions(text) }.getOrNull()
+    }
+
+    private fun parseRegions(text: String): List<Region> {
+        val root = pietown.core.io.Json.parse(text) as Map<*, *>
+        return (root["regions"] as List<*>).map { r ->
+            val m = r as Map<*, *>
+            Region(m["id"] as String, m["name"] as String, (m["squares"] as List<*>).map { it as String }, (m["bytes"] as Number).toLong())
+        }
+    }
+
+    /** Squares of [region] already on the device. */
+    fun downloadedSquares(context: Context, region: Region): Int {
+        val dir = squaresDir(context)
+        return region.squares.count { File(dir, "$it.json").exists() || File(dir, "parts/$it.1.json").exists() }
+    }
+
+    /**
+     * Downloads every square of [region] (and its hours and riders' fixes) so routes there work
+     * with no signal. Squares already fresh are skipped. Returns how many files couldn't be fetched.
+     */
+    suspend fun downloadRegion(karoo: KarooSystemService, context: Context, region: Region, progress: (Int, Int) -> Unit): Int {
+        val dir = squaresDir(context)
+        val list = squareList(karoo, dir)
+        val paths = filesFor(list, region.squares).map { it.second }
+        val loaded = loadFiles(karoo, dir, list, paths, keepText = false, progress)
+        // Riders' fixes for the region, saved like a route's so they're found offline.
+        val key = "region-" + region.id.replace('/', '-')
+        for ((i, chunk) in region.squares.chunked(FIXES_CHUNK).withIndex()) {
+            try {
+                val text = String(RouteDownloader.get(karoo, "$FIXES?cells=${chunk.joinToString(",")}"), Charsets.UTF_8)
+                Fixes.parse(text)
+                writeAtomically(File(dir, "fixes-$key-$i.json"), text)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("Region fixes: ${e.message}")
+            }
+        }
+        return loaded.failed
     }
 
     /** Downloads one square and saves it; null if it couldn't be fetched. An empty square is saved as []. */

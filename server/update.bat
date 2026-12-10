@@ -11,6 +11,7 @@ echo.
 echo === Deploy
 call node scripts\squares-list.mjs
 call node --experimental-strip-types --no-warnings scripts\hours-spans.ts
+call node scripts\regions.mjs
 call npx wrangler pages deploy --branch main
 echo.
 pause

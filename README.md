@@ -43,7 +43,8 @@ Times are shown in each stop's own time zone.
   stops near the route and works out each stop's route mile and detour. The route itself is
   never uploaded.
 - **Offline-first.** Downloaded squares are kept on the Karoo for a week. Once a route's stops
-  are found, everything works with no connection. Load your route while you still have signal.
+  are found, everything works with no connection. Load your route while you still have signal,
+  or download whole states first on the Karoo's **Regions** screen (Pie Town app → Regions).
 - **Riders' fixes.** Riders can sign in with Strava on the website (**/my/**) and suggest
   fixes to a stop: hours, a note, or "closed". A fix goes live when a second rider sends the
   same fix, the rider is trusted, or a moderator approves it. Every change is attributed to a

@@ -31,7 +31,9 @@ gpr.key=ghp_token_with_read_packages
    riders' fixes for them, and finds the stops. After that it works offline; squares are kept
    for a week.
 4. Open **Pie Town** from the app list for the status screen: the navigated route, your
-   position as the Karoo reports it, stop counts, squares not downloaded, riders' fixes.
+   position as the Karoo reports it, stop counts, squares not downloaded, riders' fixes. From
+   there, **Regions** downloads whole states or provinces before a trip (keep the screen open
+   until it's done), so routes loaded later work with no signal.
 
 ## What it shows
 

@@ -231,7 +231,9 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
   update.bat writes squares.txt (squares with stops) and splits squares over 80 KB into pieces
 - [~] 3b. Map layer: pins for the next 20 stops (open state and ETA in the label) and a gold line
   from the route to each stop more than 100 m off it; navigation stays on the route
-- [ ] 4. Regions screen: download whole states before a trip; refresh when online
+- [~] 4. Regions screen: download whole states before a trip; refresh when online. Built:
+  regions.json at deploy (state bounding boxes), Regions screen on the Karoo, offline fixes
+  fall back to any saved fixes for the squares
 - [ ] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
 
