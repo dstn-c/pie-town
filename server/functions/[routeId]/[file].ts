@@ -30,6 +30,25 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, params, next, requ
   const row = await env.DB.prepare("SELECT body FROM route_versions WHERE route_id = ? AND version = ?")
     .bind(routeId, Number(m[1])).first<{ body: string }>();
   if (!row) return notFound();
+  // ?offset=&length=: a byte range, so a big file can come over karoo-ext's phone link
+  // (≤ 100 kB per request) in pieces. The Karoo checks the whole against latest.json's sha256.
+  const q = new URL(request.url).searchParams;
+  if (q.has("offset")) {
+    const offset = Number(q.get("offset"));
+    const length = Math.min(Number(q.get("length") ?? 90_000), 90_000);
+    const bytes = new TextEncoder().encode(row.body);
+    if (!Number.isInteger(offset) || offset < 0 || offset > bytes.length || !Number.isInteger(length) || length < 1) {
+      return json({ error: "bad offset/length", total: bytes.length }, { status: 416 });
+    }
+    return new Response(bytes.slice(offset, offset + length), {
+      headers: {
+        "content-type": "application/octet-stream",
+        "cache-control": "public, max-age=31536000, immutable",
+        "x-total-bytes": String(bytes.length),
+        "access-control-allow-origin": "*",
+      },
+    });
+  }
   return new Response(row.body, {
     headers: {
       "content-type": "application/json; charset=utf-8",
