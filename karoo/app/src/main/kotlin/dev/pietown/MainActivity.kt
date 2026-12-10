@@ -224,7 +224,8 @@ class MainActivity : Activity() {
                 "Stops: ${st.pois.size} (food ${byCat["food"] ?: 0}, water ${byCat["water"] ?: 0}, " +
                     "lodging ${byCat["lodging"] ?: 0}, bike ${byCat["bike"] ?: 0})" +
                     (if (st.missing > 0) " · ${st.missing} squares not downloaded" else "") +
-                    (if (st.stale > 0) " · ${st.stale} out of date" else "")
+                    (if (st.stale > 0) " · ${st.stale} out of date" else "") +
+                    (st.fixes?.let { " · $it riders' fixes" } ?: " · riders' fixes not downloaded")
             }
         }
     }

@@ -221,8 +221,10 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
 - [~] 1. Matching on the Karoo: decode `NavigatingRoute.routePolyline` (precision 5), find stops
   within the corridor, route mile + detour per pass, same rules as tools/prep (`:core`, tested
   against the TS output)
-- [ ] 2. Stop packs: per-square stop data with riders' fixes and opening times worked out
-  (open/unknown spans for the coming weeks), plus a per-square change feed
+- [~] 2. Stop packs: per-square stop data with riders' fixes and opening times worked out
+  (open/unknown spans for the coming weeks), plus a per-square change feed. Done: GET /fixes
+  (riders' fixes by square, applied on the Karoo); the on-device hours parser now reads 96% of
+  OSM opening_hours. Left: spans for the other 4% (months, sunrise, comments, open ends)
 - [~] 3. Extension: on a new navigated route, fetch the squares it passes (phone or Wi-Fi), match,
   feed ResupplySummary; re-match on reroute (debounced); cache squares on the device.
   First version uses the website's stop-map squares (no riders' fixes, simple hours parser);
@@ -345,6 +347,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-10 | **First on-device stops come from the website's stop map.** The Karoo fetches `/tiles/v2/<square>.json`, keeps them a week, and builds stops with a Kotlin copy of the website's rules (tested to give the same stops). The Pie Town route file is only the fallback | Works now with no server changes; stop packs (riders' fixes, precomputed hours, small enough pieces) replace it later |
 | 2026-12-10 | **Stops ahead field.** A second graphical field lists the next stops of every kind (a place serving several kinds is one row) with time until arrival, as many as fit | Riders plan beyond the next food and water ("another stop in 3 hours"); the Resupply field stays as it is |
 | 2026-12-10 | **Detours shown on the map, not navigated.** Stops ahead go on the Karoo map as pins with a line from the route; Pie Town doesn't switch navigation to a stop | Extensions can't load or restart a route, so switching to a stop would lose the route; staying on it lets the Karoo guide the rider back as usual. A "Navigate to" option (LaunchPinDrop) can come later |
+| 2026-12-10 | **Riders' fixes reach the Karoo as a small per-route feed, not rebuilt squares.** GET /fixes?cells=… returns stops people edited (or added) in those squares; the Karoo replaces the OSM versions, drops closed ones and adds the rest. Hours stay strings, read by the on-device parser (extended to 96% of OSM values) | Cheap on Workers Free (one indexed query, cached 5 min); no tile rebuild per fix; the last 4% of hours can get server spans later |
 
 ---
 
