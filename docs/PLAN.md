@@ -166,6 +166,36 @@ Goal: automatic updates from riders ahead + tracker feeds.
 
 ---
 
+## 5b. Product direction: crowdsourced route workspace (decided 2026-12-09)
+
+Anyone can plan a route on the website, Pie Town finds the stops along it, and every rider's
+hours edits, notes and closure flags land in the shared stop store, so riders planning other
+routes through the same towns benefit. Riders follow their routes on the Karoo with no USB.
+
+### Phase 1 — Route catalog on the Karoo
+- [~] `GET /catalog`: published routes (id, name, version, size, stops, race dates)
+- [~] Karoo status screen: pick a route from the catalog; download and follow it
+- [~] Large files over the phone link: chunked downloads (≤ 90 kB per request), verified by size + SHA-256
+- [~] OpenStreetMap attribution on the Karoo screen, admin page and site ("© OpenStreetMap contributors", ODbL)
+
+### Phase 2 — Stops by map area; add a route from a GPX
+- [ ] Regional stop store from Geofabrik extracts, published as map tiles (one small file per area)
+- [ ] Corridor matching in the browser (port of the prep tool's TypeScript), so a route can be added from just a GPX
+- [ ] On-device matching on `routePolyline` (see §4) uses the same tiles
+
+### Phase 3 — Public sign-in and "Add a route"
+- [ ] Contributor accounts in the app (Strava OAuth first: list routes + GPX export; RideWithGPS; email). Cloudflare Access stays as the moderator login (its free plan stops at 50 users)
+- [ ] "Add a route": from Strava / RideWithGPS / GPX upload → stops found → route gets its own update URL and catalog entry
+
+### Phase 4 — Shared edits and moderation
+- [ ] Edits attributed, in history, one-click revert; Turnstile + rate limits on public endpoints
+- [ ] New contributors' edits to shared stops start as suggestions until a second rider or a moderator confirms
+- [ ] Confidence by source and agreement (phone call > several riders > one rider > OSM), time-decaying
+- [ ] Rider open/closed reports from the Karoo (see §4) feed the same store
+- [ ] Optionally contribute verified hours back to OpenStreetMap
+
+---
+
 ## 6. Route data JSON (draft schema)
 
 ```json
@@ -224,6 +254,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | Server live on `pie-town-routes.pages.dev` (D1 `pie-town`, Access team `fancy-feather-090b`, app "Pie Town admin": `/admin` + `/api`, Allow policy on the owner's email, Cloudflare login). First edit → Publish (v4) → Karoo downloaded it. Deploys need `--branch main` (`server/deploy.bat`); route loads via `server/seed.bat`. Prep now skips dispersed campsites (bare unnamed `tourism=camp_site`) | v2 admin loop works end to end on real hardware |
 | 2026-12-09 | Change feed: the server records each published POI entry and the version it last changed in; `GET /<route>/changes?since=N` returns changed entries + removed ids + the latest header and POI count (410 before tracking began, 413 over 90 kB). The Karoo tries it before a big download, applies it to its file (count + parse checked) and saves the new version. Tour Divide test: 3 edits = 1.6 kB vs 518 kB; merged file identical to the full one | Mid-route updates over the phone link (karoo-ext `MakeHttpRequest`, ≤ 100 kB) without Wi-Fi |
 | 2026-12-09 | Correction: the Karoo's Wi-Fi was off for every update test (fc-steamboat v2 → v5), so manifest checks and small route files (11–16 kB) already worked over the phone via the Hammerhead Companion app (karoo-ext `MakeHttpRequest` BT path). Large files (Tour Divide, 518 kB) use the app's own HTTP client and need Wi-Fi; off Wi-Fi only the change feed can update them | Phone path verified on hardware |
+| 2026-12-09 | **Product direction: a public, crowdsourced route workspace.** The admin page grows into a site where anyone signs in (Strava first), adds a route, and edits shared stops; edits help every route through those stops. Phases: catalog → stops by map area + browser matching → public sign-in + add route → shared edits with history, suggestions and moderation (§5b). Pie Town credits OpenStreetMap and shared stop data stays under its open license (ODbL) | Riders plan their own routes; one rider's phone call or note should help everyone passing that stop |
 
 ---
 
