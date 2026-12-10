@@ -224,7 +224,7 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
 - [~] 2. Stop packs: per-square stop data with riders' fixes and opening times worked out
   (open/unknown spans for the coming weeks), plus a per-square change feed. Done: GET /fixes
   (riders' fixes by square, applied on the Karoo); the on-device hours parser now reads 96% of
-  OSM opening_hours. Left: spans for the other 4% (months, sunrise, comments, open ends)
+  OSM opening_hours; update.bat precomputes spans for the other 4% (hours/<square>.json, 120 days)
 - [~] 3. Extension: on a new navigated route, fetch the squares it passes (phone or Wi-Fi), match,
   feed ResupplySummary; re-match on reroute (debounced); cache squares on the device.
   First version uses the website's stop-map squares (no riders' fixes, simple hours parser);
@@ -365,6 +365,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-10 | **Detours shown on the map, not navigated.** Stops ahead go on the Karoo map as pins with a line from the route; Pie Town doesn't switch navigation to a stop | Extensions can't load or restart a route, so switching to a stop would lose the route; staying on it lets the Karoo guide the rider back as usual. A "Navigate to" option (LaunchPinDrop) can come later |
 | 2026-12-10 | **Riders' fixes reach the Karoo as a small per-route feed, not rebuilt squares.** GET /fixes?cells=… returns stops people edited (or added) in those squares; the Karoo replaces the OSM versions, drops closed ones and adds the rest. Hours stay strings, read by the on-device parser (extended to 96% of OSM values) | Cheap on Workers Free (one indexed query, cached 5 min); no tile rebuild per fix; the last 4% of hours can get server spans later |
 | 2026-12-10 | **Other devices parked (§5d).** Phone app (Expo, iOS + Android from one codebase) and a Garmin Connect IQ field come after on-device matching is finished and ridden; COROS and Wahoo allow no on-device apps | Bigger wins first; the phone app would reuse tools/prep's TypeScript |
+| 2026-12-10 | **Hours the Karoo can't read are precomputed at deploy, per square.** update.bat runs opening_hours.js over the ~4% of stops the device parser rejects (a JS copy of its grammar decides which) and writes 120 days of spans per square; the Karoo uses them first, else its own parser | No Worker CPU limits at deploy; files stay small (largest 63 KB); deploy at least every few months to keep them current. Riders' fixed hours still use the device parser |
 
 ---
 

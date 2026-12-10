@@ -10,6 +10,7 @@ if errorlevel 1 (echo Migrations failed; not deploying. & pause & exit /b 1)
 echo.
 echo === Deploy
 call node scripts\squares-list.mjs
+call node --experimental-strip-types --no-warnings scripts\hours-spans.ts
 call npx wrangler pages deploy --branch main
 echo.
 pause
