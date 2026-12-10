@@ -26,7 +26,7 @@ export interface ImportStop {
 export function importStop(p: any): ImportStop | string {
   if (!p || typeof p !== "object") return "not an object";
   const id = p.id;
-  if (typeof id !== "string" || !/^(osm:(node|way|relation)\/\d+|gpx:[\w.-]{1,80})(#[a-z]+)?(#p\d+)?$/.test(id)) return `bad id ${String(id).slice(0, 60)}`;
+  if (typeof id !== "string" || !/^(osm:(node|way|relation)\/\d+|gpx:[\w.-]{1,80})(#[a-z]+)?(#p[2-9])?$/.test(id)) return `bad id ${String(id).slice(0, 60)}`;
   if (!CATEGORIES.has(p.category)) return `${id}: bad category`;
   const num = (v: unknown, lo: number, hi: number) => typeof v === "number" && Number.isFinite(v) && v >= lo && v <= hi;
   if (!num(p.lat, -90, 90) || !num(p.lon, -180, 180)) return `${id}: bad position`;

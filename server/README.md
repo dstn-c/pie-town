@@ -147,6 +147,24 @@ They're generated on your PC and uploaded with each deploy, not kept in git:
 A route that leaves the extracted regions gets a warning ("outside the stop map"). Coverage is
 approximate at region edges (a whole cell counts as covered if the extract reaches into it).
 
+## Security notes
+
+From the 2026-12-10 review (findings and fixes in PR #27):
+- Moderator writes (`/api`, non-GET) must come from this site's own pages (Origin check), like
+  the rider API: Cloudflare Access signs in with a cookie, so this blocks cross-site forms.
+  Belt and braces: in Zero Trust → Access → Applications → Pie Town admin → Settings, set the
+  cookie's SameSite to Lax.
+- Riders: daily budgets per account (`src/budget.ts`: imports, prepares, publishes, new routes,
+  Strava calls), at most 9 passes of one stop per route, fixes apply by agreement only between
+  accounts 3+ days old and never close a stop; the admin Suggestions dialog lists fixes applied
+  without a moderator in the last 7 days.
+- A rider's route is never auto-published until its owner publishes it once.
+- Static files skip Functions (`public/_routes.json`), so they don't count toward the 100k/day
+  Functions quota; `/catalog` reads counts stored at publish time.
+- Old deployments (`<hash>.pie-town-routes.pages.dev`) keep running old code against the live
+  database: delete them in the dashboard (Workers & Pages → pie-town-routes → Deployments).
+  `PUBLIC_BASE_URL` keeps route files pointing at the main address whatever host published.
+
 ## Auto-publish
 
 Approved fixes and moderator edits go out without anyone pressing Publish: a small scheduled

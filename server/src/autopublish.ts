@@ -5,6 +5,7 @@
 //   - publish it once nothing is missing.
 // A route is due when it has unpublished changes, auto_publish is on, and it has been quiet
 // for QUIET_MINUTES (so a moderator's editing session goes out as one version, not twenty).
+// A rider's route is never published for the first time automatically: that's the rider's call.
 import type { Env } from "./env.ts";
 import { prepareRoute } from "./fragments.ts";
 import { NeedsPrepare, publishRoute } from "./publish.ts";
@@ -15,6 +16,7 @@ export async function dueRoutes(env: Env, now = new Date()): Promise<string[]> {
   const cutoff = new Date(now.getTime() - QUIET_MINUTES * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
   const { results } = await env.DB.prepare(
     `SELECT id FROM routes r WHERE changed_since = 1 AND auto_publish = 1 AND (changed_at IS NULL OR changed_at <= ?)
+       AND (r.owner_id IS NULL OR r.current_version > 0)  -- riders publish a route the first time themselves
        AND EXISTS (SELECT 1 FROM route_stops rs WHERE rs.route_id = r.id)
      ORDER BY changed_at`,
   ).bind(cutoff).all<{ id: string }>();

@@ -8,6 +8,9 @@ import { SegmentIndex, type Route } from "./route.ts";
 import type { PoiExtra } from "./overrides.ts";
 import type { Category, Poi, RouteData } from "./schema.ts";
 
+/** A route passes one stop at most this many times (ids #p2…#p9); the server refuses more. */
+export const MAX_PASSES = 9;
+
 export const DEDUPE_RADIUS_M = 50;
 export const PASS_GAP_M = 5 * M_PER_MILE;
 /** Categories where missing hours are worth a phone call. Water taps usually have none. */
@@ -150,7 +153,7 @@ export function buildRouteData(input: BuildInput): BuildResult {
       website: tags.website ?? tags["contact:website"] ?? null,
     });
 
-    passes.forEach((pass, k) => {
+    passes.slice(0, MAX_PASSES).forEach((pass, k) => {
       const id = `${base}${k > 0 ? `#p${k + 1}` : ""}`;
       const routeMile = Math.round((pass.alongM / M_PER_MILE) * 100) / 100;
       pois.push({

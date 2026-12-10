@@ -1,19 +1,30 @@
+# Security headers for every static page and file (Functions set their own).
+/*
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=(), bluetooth=(), serial=(), interest-cohort=()
+  Cross-Origin-Opener-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests
+
+# Pages are public but not for other sites to read with scripts; only map tiles are shared.
+/
+  ! Access-Control-Allow-Origin
+/*.html
+  ! Access-Control-Allow-Origin
+/my/*
+  Cache-Control: no-store
+  ! Access-Control-Allow-Origin
 /admin/*
   Cache-Control: no-store
-  X-Frame-Options: DENY
-  Referrer-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'
+  ! Access-Control-Allow-Origin
+/privacy/*
+  ! Access-Control-Allow-Origin
 
 /tiles/*
   Cache-Control: public, max-age=3600
   Access-Control-Allow-Origin: *
-
-/my/*
-  Cache-Control: no-store
-  X-Frame-Options: DENY
-  Referrer-Policy: same-origin
-  Content-Security-Policy: default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'
-
 /css/*
   Cache-Control: public, max-age=3600
 /fonts/*

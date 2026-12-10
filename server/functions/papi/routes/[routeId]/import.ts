@@ -1,6 +1,7 @@
 // POST /papi/routes/:routeId/import { cell, entries: [{ id, routeMile, detourM }] }
 // One map area per request: the server reads that tile and builds each stop itself
 // (src/verify.ts), so riders can only add real stops from the stop map.
+import { overBudget, spend } from "../../../../src/budget.ts";
 import { json, problem, type Env } from "../../../../src/env.ts";
 import { IMPORT_CHUNK, ROUTE_MAX_STOPS, storeStops } from "../../../../src/imports.ts";
 import { ownedRoute } from "../../../../src/owned.ts";
@@ -10,6 +11,7 @@ import { CELL, indexTile, stopFromTile, TILE_FORMAT } from "../../../../src/veri
 export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = async ({ env, data, params, request }) => {
   const routeId = String(params.routeId);
   if (!(await ownedRoute(env, routeId, data.user.id))) return problem(404, "No such route of yours");
+  if (!(await spend(env, data.user.id, "import"))) return problem(429, overBudget("import"));
   let body: any;
   try {
     body = await request.json();
