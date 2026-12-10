@@ -58,10 +58,10 @@ spans for hours the Karoo can't read → `hours/`), `scripts/regions.mjs` (`regi
 **Prep tool (`tools/prep/`, TypeScript, Node 22):** OSM extracts, GPX matching, opening hours,
 route files, the stop map tiles; its matcher is bundled for the website (`npm run bundle`).
 
-**Status:** PRs #28–#34 merged. Open: #35 (Regions screen). The owner hasn't ridden with the
-on-device build yet; the app module is compiled only by the owner in Android Studio (open the
-`karoo` folder). Next after #35: field-test fixes; then PLAN §5c step 5 (website: rework
-/my/ around fixing stops, an extension download link, email sign-in).
+**Status:** PRs #28–#36 merged (on-device matching, fixes, hours, map pins, Regions). The
+owner hasn't ridden with the on-device build yet; the app module is compiled only by the owner
+in Android Studio (open the `karoo` folder). Next: field-test fixes; then PLAN §5c step 5
+(website: rework /my/ around fixing stops, an extension download link, email sign-in).
 
 ## Checks before a PR
 
