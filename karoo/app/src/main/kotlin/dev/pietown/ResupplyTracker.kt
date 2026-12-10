@@ -1,0 +1,192 @@
+package dev.pietown
+
+import android.content.Context
+import io.hammerhead.karooext.KarooSystemService
+import io.hammerhead.karooext.models.DataType
+import io.hammerhead.karooext.models.OnNavigationState
+import io.hammerhead.karooext.models.UserProfile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import pietown.core.eta.ElevationProfile
+import pietown.core.eta.EtaEngine
+import pietown.core.eta.PaceSource
+import pietown.core.eta.PositionSample
+import pietown.core.eta.RouteDistanceTracker
+import pietown.core.hours.IntervalHoursEvaluator
+import pietown.core.model.PoiCategory
+import pietown.core.status.CategorySummary
+import pietown.core.status.ResupplyPlanner
+import pietown.core.status.ResupplySummary
+import pietown.core.status.StatusEvaluator
+import timber.log.Timber
+import java.time.Duration
+import java.time.Instant
+import java.time.ZoneId
+import java.time.ZonedDateTime
+
+/** What the Resupply field shows. */
+sealed interface ResupplyUi {
+    /** No usable route file on the device. */
+    data class NoRouteFile(val reason: String) : ResupplyUi
+
+    /** Route file loaded, but Karoo isn't navigating a route yet. */
+    data class NotNavigating(val routeId: String) : ResupplyUi
+
+    data class Ready(
+        val food: CategorySummary,
+        val water: CategorySummary,
+        /** "4.5 mph avg" or "default pace". */
+        val pace: String,
+        /** Off route: position is held at the last on-route value. */
+        val offRoute: Boolean,
+    ) : ResupplyUi
+}
+
+/**
+ * Collects Karoo navigation and ride streams, keeps the rider's distance along the route and
+ * recent position samples, and every [TICK_MS] recomputes the food and water outlook with
+ * the :core planner. Everything runs on the device; no network.
+ *
+ * Position = Karoo route distance − DISTANCE_TO_DESTINATION (the route loaded on the Karoo
+ * must be the one the route file was built from). Off route, the last value is held.
+ * Elevation for pace uses Karoo's cumulative ELEVATION_GAIN, which is what the ETA engine's
+ * climbing correction needs (gain only; descents aren't credited).
+ */
+class ResupplyTracker(
+    private val context: Context,
+    private val karoo: KarooSystemService,
+    private val scope: CoroutineScope,
+) {
+    private val _ui = MutableStateFlow<ResupplyUi>(ResupplyUi.NoRouteFile("Loading…"))
+    val ui: StateFlow<ResupplyUi> = _ui.asStateFlow()
+
+    private val engine = EtaEngine()
+    private val distance = RouteDistanceTracker()
+    private val samples = ArrayDeque<PositionSample>()
+
+    @Volatile private var routeDistanceM: Double? = null
+    @Volatile private var profile: ElevationProfile? = null
+    @Volatile private var toGoM: Double? = null
+    @Volatile private var speedMps: Double? = null
+    @Volatile private var gainM: Double? = null
+    @Volatile private var imperial = true
+
+    private val jobs = mutableListOf<Job>()
+
+    fun start() {
+        jobs += scope.launch {
+            karoo.consumerFlow<OnNavigationState>().collect { onNavigation(it) }
+        }
+        jobs += scope.launch {
+            karoo.streamDataFlow(DataType.Type.DISTANCE_TO_DESTINATION).collect {
+                toGoM = it.value(DataType.Field.DISTANCE_TO_DESTINATION)
+            }
+        }
+        jobs += scope.launch { karoo.streamDataFlow(DataType.Type.SPEED).collect { speedMps = it.value() } }
+        jobs += scope.launch { karoo.streamDataFlow(DataType.Type.ELEVATION_GAIN).collect { gainM = it.value() } }
+        jobs += scope.launch {
+            karoo.consumerFlow<UserProfile>().collect {
+                imperial = it.preferredUnit.distance == UserProfile.PreferredUnit.UnitType.IMPERIAL
+            }
+        }
+        jobs += scope.launch {
+            RouteStore.state.collect { recompute() }
+        }
+        jobs += scope.launch {
+            while (true) {
+                RouteStore.refresh(context) // cheap unless the file changed
+                if (routeDistanceM == null) {
+                    // karoo-ext #81: navigation state is sent on subscribe but not always pushed
+                    // when navigation starts later, so ask again while no route is known.
+                    withTimeoutOrNull(3_000L) { karoo.consumerFlow<OnNavigationState>().first() }?.let { onNavigation(it) }
+                }
+                sample()
+                recompute()
+                delay(TICK_MS)
+            }
+        }
+    }
+
+    private fun onNavigation(nav: OnNavigationState) {
+        val route = nav.state as? OnNavigationState.NavigationState.NavigatingRoute
+        val newDistance = route?.routeDistance
+        if (newDistance == routeDistanceM && (route == null) == (profile == null)) return
+        Timber.i("Navigation: route ${newDistance?.let { "%.1f km".format(it / 1000) } ?: "none"}")
+        if (newDistance != routeDistanceM) {
+            distance.reset()
+            synchronized(samples) { samples.clear() }
+        }
+        routeDistanceM = newDistance
+        profile = route?.let { r ->
+            ElevationPolyline.decode(r.routeElevationPolyline)
+                .takeIf { it.size >= 2 }
+                ?.let { ElevationProfile.fromPairs(it) }
+        }
+        recompute()
+    }
+
+    fun stop() {
+        jobs.forEach { it.cancel() }
+        jobs.clear()
+    }
+
+    private fun sample() {
+        val total = routeDistanceM
+        val onRoute = total != null && toGoM != null
+        val along = distance.update(total, toGoM, onRouteWithoutRejoin = onRoute) ?: return
+        // Off route the position is held; riding then would look like zero progress and drag pace down.
+        if (!onRoute) return
+        val s = PositionSample(Instant.now(), along, gainM ?: 0.0, isMoving = (speedMps ?: 0.0) > MOVING_MPS)
+        synchronized(samples) {
+            samples.addLast(s)
+            val cutoff = s.timestamp.minus(KEEP)
+            while (samples.isNotEmpty() && samples.first().timestamp.isBefore(cutoff)) samples.removeFirst()
+        }
+    }
+
+    @Synchronized
+    private fun recompute() {
+        val route = when (val st = RouteStore.state.value) {
+            is RouteState.Missing -> { _ui.value = ResupplyUi.NoRouteFile("No route file"); return }
+            is RouteState.Failed -> { _ui.value = ResupplyUi.NoRouteFile("Route file error"); return }
+            is RouteState.Loaded -> st.route
+        }
+        val along = distance.lastDistanceM
+        if (routeDistanceM == null || along == null) {
+            _ui.value = ResupplyUi.NotNavigating(route.data.routeId)
+            return
+        }
+        val now = Instant.now()
+        val pace = engine.estimatePace(synchronized(samples) { samples.toList() })
+        val planner = ResupplyPlanner(engine, StatusEvaluator(IntervalHoursEvaluator(route.hours), hoursKey = { it.id }))
+        val statuses = planner.upcoming(route.data.pois, now, along, pace, profile)
+        val zone = ZoneId.systemDefault()
+        val local = ZonedDateTime.ofInstant(now, zone)
+        val units = imperial
+        _ui.value = ResupplyUi.Ready(
+            food = ResupplySummary.category("FOOD", planner.outlook(statuses, PoiCategory.FOOD), along, local, units),
+            water = ResupplySummary.category("WATER", planner.outlook(statuses, PoiCategory.WATER), along, local, units),
+            pace = if (pace.source == PaceSource.DEFAULT) {
+                "default pace"
+            } else {
+                val v = pace.observedSpeedMps ?: pace.flatSpeedMps
+                if (units) "%.1f mph avg".format(v * 2.236936) else "%.1f km/h avg".format(v * 3.6)
+            },
+            offRoute = toGoM == null,
+        )
+    }
+
+    private companion object {
+        const val TICK_MS = 15_000L
+        const val MOVING_MPS = 1.0
+        /** Longer than the ETA engine's 45-minute pace window. */
+        val KEEP: Duration = Duration.ofHours(2)
+    }
+}
