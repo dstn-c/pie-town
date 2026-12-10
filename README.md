@@ -47,8 +47,12 @@ Times are shown in each stop's own time zone.
 - **Riders' fixes.** Riders can sign in with Strava on the website (**/my/**) and suggest
   fixes to a stop: hours, a note, or "closed". A fix goes live when a second rider sends the
   same fix, the rider is trusted, or a moderator approves it. Every change is attributed to a
-  random rider tag, kept in history and can be undone. Fixes currently reach the Karoo through
-  published route files; the map squares the Karoo reads don't include them yet (see Status).
+  random rider tag, kept in history and can be undone. The Karoo fetches the fixes for its
+  route's squares (`/fixes`) along with the stop map and keeps them for offline use: edited
+  stops replace the OpenStreetMap version, closed stops drop out, and stops added on the
+  website appear.
+- **Opening hours.** The Karoo reads OpenStreetMap `opening_hours` itself. It understands about
+  96% of the values in the stop map; the rest (seasons, sunrise, free-text comments) show as "?".
 
 ## Repository layout
 
@@ -129,6 +133,13 @@ Screenshots go in [`docs/img/`](docs/img/) (how to take them: [`docs/img/README.
 ![My routes on the website](docs/img/site-my.png)
 -->
 
+## Built with AI
+
+Pie Town is a hobby project by a professional developer with 15 years' experience, built largely
+with an AI assistant (Anthropic's Claude) under his direction and review. The code has automated
+tests and the website has had a security review, but AI-written code can still have mistakes;
+issues and fixes are welcome. See also the site's [About page](https://pie-town-routes.pages.dev/about/).
+
 ## Status and roadmap
 
 Pie Town is a hobby project in active development; it has run on a Karoo 3 but has not had a
@@ -137,10 +148,10 @@ on the device):
 
 - [~] Matching on the Karoo: decode the navigated route, find stops in the corridor, route
   mile and detour per pass (same rules as `tools/prep`, tested against its output)
-- [ ] Stop packs: per-square stop data with riders' fixes and precomputed opening times, plus
-  a per-square change feed
+- [~] Stop data: riders' fixes reach the Karoo (`/fixes`); still to do: server-computed
+  hours for the ~4% the Karoo can't read
 - [~] Extension: fetch the squares along a new route, match, re-match on reroute, cache on the
-  device (first version uses the website's stop map: no riders' fixes yet, simple hours parser)
+  device
 - [~] Map layer: pins for the next 20 stops and gold detour lines
 - [ ] Regions screen: download whole states before a trip; refresh when online
 - [ ] Website: choosing a route becomes optional; email sign-in

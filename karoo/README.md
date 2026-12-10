@@ -1,18 +1,17 @@
 # Pie Town on the Karoo (`karoo/`)
 
-Open **this folder** in Android Studio (File → Open → `karoo`), not `karoo/app`. If it
-warns about the Gradle JVM, pick a JDK 17–23 (Gradle 8.13 doesn't run on JDK 25).
+Open **this folder** in Android Studio (File → Open → `karoo`), not `karoo/app` or the repo
+root. If it warns about the Gradle JVM, pick a JDK 17–23 (Gradle 8.13 doesn't run on JDK 25).
 
 | Module | What |
 |--------|------|
-| `core/` | Pure Kotlin logic: route file parsing, ETA, open/closed, field text. No Android. See `core/README.md`. |
-| `app/` | The Karoo extension (`dev.pietown`): the **Resupply** data field and a status screen. |
+| `core/` | Pure Kotlin, no Android, JVM tests: route matching (`match/`: polyline, corridor, stop building, riders' fixes), ETA, opening hours, open/closed, field text. See `core/README.md`. |
+| `app/` | The Karoo extension (`dev.pietown`): data fields, the status and Stops ahead screens, the map layer, downloads. |
 
 ## One-time setup
 
-Same as Effort Fields: `karoo-ext` comes from GitHub Packages, which needs a token even
-though it's public. If Effort Fields builds on this machine, you already have it. Otherwise
-add to `~/.gradle/gradle.properties` (your user folder, not this repo):
+`karoo-ext` comes from GitHub Packages, which needs a token even though it's public. Add to
+`~/.gradle/gradle.properties` (your user folder, not this repo):
 
 ```
 gpr.user=YOUR_GITHUB_USERNAME
@@ -21,41 +20,38 @@ gpr.key=ghp_token_with_read_packages
 
 ## Run it on the Karoo
 
-1. Plug in the Karoo (USB debugging on), pick it in the device list, run **app**.
-2. Push a route file built by the prep tool (`tools/prep`). The folder exists once the app
-   has been installed:
+1. Plug in the Karoo (USB debugging on), pick it in the device list, run **app**. After a
+   change to the fields or the map layer, uninstall first so the Karoo re-reads them.
+2. On a ride page, add the Pie Town fields (page editor → Pie Town):
+   - **Resupply**: next food and water, and the next open one if the nearest won't be.
+   - **Stops ahead**: the next stops of every kind with time until arrival, as many as fit.
+     Tap it to open the Stops ahead screen.
+3. Navigate **any route** on the Karoo, with the phone connected (Hammerhead Companion) or
+   Wi-Fi. Pie Town reads the route's line, downloads the stop-map squares along it and the
+   riders' fixes for them, and finds the stops. After that it works offline; squares are kept
+   for a week.
+4. Open **Pie Town** from the app list for the status screen: the navigated route, your
+   position as the Karoo reports it, stop counts, squares not downloaded, riders' fixes.
 
-   ```
-   adb push tour-divide-2027.json /sdcard/Android/data/dev.pietown/files/route.json
-   ```
+## What it shows
 
-   On Windows, adb is usually not on PATH; in PowerShell:
-   `& "$env:LOCALAPPDATA\Android\Sdk\platform-tools\adb.exe" push …`
+- **Resupply / Stops ahead fields:** state (OPEN, TIGHT = closes within 30 min of your ETA,
+  CLOSED, ? = no or unreadable hours), distance including the detour, ETA in the stop's time
+  zone. ETA uses your moving pace over the last 45 min plus climbing (default pace until
+  10 min of moving data).
+- **Off route or before the start:** distances include the Karoo's way back to the route; the
+  Resupply field shows OFF ROUTE.
+- **Map:** pins for the next 20 stops (Karoo icons, label with state and ETA) and a gold line
+  to each stop more than 100 m off the route. Tap a pin → Navigate to.
+- **Stops ahead screen:** tap a stop to open the Karoo's pin screen (Navigate to). Navigating
+  to a stop replaces the route; select the route again afterwards.
 
-   Or use Android Studio's Device Explorer and drop it into that folder as `route.json`.
-3. Open **Pie Town** from the Karoo's app list and tap **Reload**: it shows the route, POI
-   counts and the hours window.
-4. Add the **Resupply** field (Pie Town) to a ride page: full width, a third of the page or
-   more shows the "next open" line and pace; smaller shows one line per category.
-5. Navigate **the same route** the file was built from (e.g. the RideWithGPS Tour Divide
-   route). Position = route length − distance to destination, so a different route gives
-   wrong miles.
+## Fallback: a route file
 
-After the push, everything is offline.
-
-## What the field shows
-
-Per category (food, water): the nearest stop ahead with a colored state (OPEN, TIGHT =
-closes within 30 min of your ETA, CLOSED, ? = no hours) and, if that one won't be open, the
-next stop that will be (→ line). Distances include the detour. ETA uses your moving pace
-over the last 45 min with climbing from the route profile (default 4 m/s until 10 min of
-moving data). Times are in the stop's own time zone, with the weekday if it isn't today.
-
-## Not yet
-
-Wi-Fi download of the route file, alerts, the full-screen list, matching the loaded route to
-the file automatically, and anything online (v1/v2).
+A Pie Town route file (chosen on the status screen, or pushed with
+`adb push route.json /sdcard/Android/data/dev.pietown/files/route.json`) is only used while
+the Karoo hasn't sent a route line.
 
 ## Checking :core without Android Studio
 
-`./gradlew :core:test`. (`core` was also compiled and tested with kotlinc 2.0.0 directly.)
+`./gradlew :core:test`. (`core` is also compiled and tested with kotlinc 2.0.0 directly.)
