@@ -15,11 +15,27 @@ function banner(msg, ok = false) {
   $("banner").className = "pt-banner " + (ok ? "pt-banner-ok" : "pt-banner-error");
   $("banner").hidden = !msg;
 }
+function askToReconnect(message) {
+  const b = $("banner");
+  b.className = "pt-banner pt-banner-warn";
+  b.hidden = false;
+  b.replaceChildren(document.createTextNode(message + " "));
+  const link = document.createElement("a");
+  link.href = "/auth/strava/start";
+  link.textContent = "Reconnect with Strava";
+  b.append(link);
+}
 const say = (msg, cls = "") => { $("result").textContent = msg; $("result").className = "preview " + cls; };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
-  if (res.status === 401 && path !== "/papi/me") { location.reload(); throw new Error("Signed out"); }
+  // Signed out, or the Strava connection needs renewing: say so and offer to reconnect.
+  // Never reload here: a page that reloads on every 401 loops forever.
+  if (res.status === 401 && path !== "/papi/me") {
+    const body = await res.json().catch(() => ({}));
+    askToReconnect(body.error || "Your sign-in has expired.");
+    throw Object.assign(new Error(body.error || "Signed out"), { status: 401, body, handled: true });
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw Object.assign(new Error(body.error || `HTTP ${res.status}`), { status: res.status, body });
   return body;
