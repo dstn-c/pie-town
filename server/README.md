@@ -147,6 +147,17 @@ They're generated on your PC and uploaded with each deploy, not kept in git:
 A route that leaves the extracted regions gets a warning ("outside the stop map"). Coverage is
 approximate at region edges (a whole cell counts as covered if the extract reaches into it).
 
+## Auto-publish
+
+Approved fixes and moderator edits go out without anyone pressing Publish: a small scheduled
+Worker (`cron/`, `pie-town-cron`) runs every hour and asks the site (`POST /internal/autopublish`,
+shared `CRON_SECRET`) to publish each route whose stops changed and have been quiet for 30 minutes,
+one small step per request so it fits the free CPU limit. The admin page's **Auto-publish** box
+turns it off for a route (e.g. while you rework a race list); Publish by hand still works.
+
+Setup, once: **`cron-setup.bat`** (deploys the Worker, sets the secret on it and on the site), then
+**`update.bat`**. Worker logs: Cloudflare dashboard → Workers & Pages → pie-town-cron → Logs.
+
 ## Change feed
 
 Publish records which stop entries changed in each version. A Karoo on version N asks

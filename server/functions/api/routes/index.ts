@@ -4,7 +4,7 @@ import { parseRouteInput, RESERVED_IDS, ROUTE_ID } from "../../../src/imports.ts
 /** GET /api/routes: routes with stop counts and publish state. */
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
   const { results } = await env.DB.prepare(`
-    SELECT r.*,
+    SELECT r.id, r.name, r.race_start, r.race_days, r.current_version, r.changed_since, r.changed_at, r.auto_publish, r.owner_id, r.length_mi, r.created_at,
       (SELECT COUNT(DISTINCT rs.stop_id) FROM route_stops rs WHERE rs.route_id = r.id) AS stops,
       (SELECT COUNT(DISTINCT rs.stop_id) FROM route_stops rs JOIN stops s ON s.id = rs.stop_id
          WHERE rs.route_id = r.id AND s.hours IS NULL AND s.closed = 0 AND s.category != 'water') AS missing_hours,

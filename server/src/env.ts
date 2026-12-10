@@ -11,6 +11,8 @@ export interface Env {
   STRAVA_CLIENT_SECRET?: string;
   /** Local development only: a stand-in Strava (test/mock-strava). Ignored unless on localhost. */
   STRAVA_BASE_URL?: string;
+  /** Shared with the scheduled Worker in cron/ (a Pages secret): lets it call /internal/autopublish. */
+  CRON_SECRET?: string;
   /** Static files (the stop map tiles), for checking riders' stops on the server. */
   ASSETS: Fetcher;
 }

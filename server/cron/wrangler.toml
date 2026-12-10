@@ -1,0 +1,14 @@
+# Pie Town auto-publish: a tiny scheduled Worker (Workers Free: cron triggers included).
+# Every hour it asks the site to publish routes whose stops changed and have been quiet for
+# 30 minutes. Deploy: cron-setup.bat (one time), then `npx wrangler deploy` from this folder.
+name = "pie-town-cron"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[triggers]
+crons = ["23 * * * *"]
+
+[vars]
+SITE_URL = "https://pie-town-routes.pages.dev"
+# CRON_SECRET: a secret, the same value as the Pages project's CRON_SECRET (cron-setup.bat).
