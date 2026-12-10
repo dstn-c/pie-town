@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My routes · Pie Town</title>
+  <link rel="stylesheet" href="my.css">
+</head>
+<body>
+  <header>
+    <h1><a href="/">Pie Town</a> · My routes</h1>
+    <div id="who" class="dim"></div>
+  </header>
+  <div id="banner" class="banner" hidden></div>
+
+  <section id="signedOut" class="card" hidden>
+    <h2>Resupply stops for your own route</h2>
+    <p>Pick one of your saved Strava routes. Pie Town finds the food, water, lodging and bike shops along it from OpenStreetMap, then your Hammerhead Karoo can download it under <b>Pie Town → Choose a route</b> and show which stops will be open when you get there.</p>
+    <p class="dim">Pie Town reads your saved routes only when you ask, to make the route you pick. It never posts to Strava.</p>
+    <a class="strava" href="/auth/strava/start">Connect with Strava</a>
+  </section>
+
+  <section id="signedIn" hidden>
+    <div class="card">
+      <h2>Your routes</h2>
+      <ul id="mine" class="list"></ul>
+    </div>
+
+    <div class="card">
+      <h2>Add a route</h2>
+      <div class="tabs">
+        <button id="tabStrava" class="tab on">From Strava</button>
+        <button id="tabGpx" class="tab">Upload a GPX</button>
+      </div>
+      <div id="paneStrava">
+        <ul id="stravaList" class="list pick"></ul>
+        <button id="more" class="ghost" hidden>More routes</button>
+      </div>
+      <div id="paneGpx" hidden>
+        <label>GPX file <input id="gpxFile" type="file" accept=".gpx,.xml,application/gpx+xml"></label>
+      </div>
+
+      <form id="addForm" hidden>
+        <div id="picked" class="dim"></div>
+        <label>Name <input id="name" maxlength="120" required></label>
+        <div class="row">
+          <label>Start date <span class="dim">(when you'll ride; for opening hours)</span> <input id="start" type="date"></label>
+          <label>Days <input id="days" type="number" min="1" max="120" value="14"></label>
+        </div>
+        <div id="result" class="preview"></div>
+        <div class="row">
+          <button type="submit" id="save" class="primary" disabled>Add to my Karoo routes</button>
+          <span id="msg" class="dim"></span>
+        </div>
+      </form>
+    </div>
+
+    <p class="dim small">
+      <button id="logout" class="link">Sign out</button> ·
+      <button id="deleteMe" class="link">Delete my account and routes</button>
+    </p>
+  </section>
+
+  <footer class="dim small">
+    Stop data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL).
+    Route import powered by Strava.
+  </footer>
+  <script type="module" src="my.js"></script>
+</body>
+</html>

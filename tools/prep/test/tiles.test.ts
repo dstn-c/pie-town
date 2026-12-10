@@ -4,16 +4,18 @@ import { buildRoute } from "../src/route.ts";
 import { simplifiedTrack } from "../src/browser.ts";
 import { cellOf, cellsInBox, cellsNearRoute, fromRecord, toRecord } from "../src/tiles.ts";
 
-test("cellOf: half-degree cells, negative longitudes floor down", () => {
-  assert.equal(cellOf(40.58, -105.08), "81_-211");
+test("cellOf: quarter-degree cells, negative longitudes floor down", () => {
+  assert.equal(cellOf(40.58, -105.08), "162_-421");
   assert.equal(cellOf(-0.1, 0.1), "-1_0");
 });
 
+const tz = () => "America/Denver";
+
 test("toRecord keeps resupply stops only, trims tags, remembers the tag count", () => {
-  assert.equal(toRecord({ type: "node", id: 1, lat: 40, lon: -105, tags: { amenity: "bench" } }), null);
-  assert.equal(toRecord({ type: "node", id: 2, lat: 40, lon: -105, tags: { tourism: "camp_site" } }), null, "dispersed campsite");
-  const rec = toRecord({ type: "way", id: 3, center: { lat: 40.1234567, lon: -105.7654321 }, tags: { shop: "convenience", name: "Pie Shop", opening_hours: "Mo-Su 08:00-18:00", building: "yes", source: "survey" } })!;
-  assert.deepEqual(rec, ["w", 3, 40.123457, -105.765432, { name: "Pie Shop", shop: "convenience", opening_hours: "Mo-Su 08:00-18:00" }, 5]);
+  assert.equal(toRecord({ type: "node", id: 1, lat: 40, lon: -105, tags: { amenity: "bench" } }, tz), null);
+  assert.equal(toRecord({ type: "node", id: 2, lat: 40, lon: -105, tags: { tourism: "camp_site" } }, tz), null, "dispersed campsite");
+  const rec = toRecord({ type: "way", id: 3, center: { lat: 40.1234567, lon: -105.7654321 }, tags: { shop: "convenience", name: "Pie Shop", opening_hours: "Mo-Su 08:00-18:00", building: "yes", source: "survey" } }, tz)!;
+  assert.deepEqual(rec, ["w", 3, 40.123457, -105.765432, { name: "Pie Shop", shop: "convenience", opening_hours: "Mo-Su 08:00-18:00" }, 5, "America/Denver"]);
   const el = fromRecord(rec);
   assert.equal(el.type, "way");
   assert.deepEqual(el.center, { lat: 40.123457, lon: -105.765432 });
@@ -35,7 +37,7 @@ test("cellsNearRoute covers long straight segments and the corridor across a cel
 });
 
 test("cellsInBox", () => {
-  assert.deepEqual(cellsInBox(40.1, -105.4, 40.6, -104.9), ["80_-211", "80_-210", "81_-211", "81_-210"]);
+  assert.deepEqual(cellsInBox(40.1, -105.3, 40.3, -105.1), ["160_-422", "160_-421", "161_-422", "161_-421"]);
 });
 
 test("simplifiedTrack keeps the ends and fits the size limit", () => {

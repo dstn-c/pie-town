@@ -3,6 +3,7 @@
 //   /<routeId>/<routeId>.v<N>.json      route file, immutable
 import { CHANGES_LIMIT, changesBody } from "../../src/changes.ts";
 import { json, type Env } from "../../src/env.ts";
+import { RESERVED_IDS } from "../../src/imports.ts";
 
 const notFound = () => new Response("Not found", { status: 404, headers: { "cache-control": "no-store" } });
 
@@ -12,7 +13,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, params, next, requ
   const routeId = String(params.routeId);
   const file = String(params.file);
   const isRouteFile = file === "latest.json" || file === "changes" || /\.v[0-9]+\.json$/.test(file);
-  if (!isRouteFile || routeId === "admin" || routeId === "api") return next();
+  if (!isRouteFile || RESERVED_IDS.has(routeId)) return next();
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(routeId)) return notFound();
   if (file === "changes") return changes(env, routeId, new URL(request.url).searchParams.get("since"));
   if (file === "latest.json") {

@@ -1,5 +1,5 @@
 // Map tiles of resupply stops (PLAN §5b phase 2): the regional OSM extracts cut into
-// TILE_DEG × TILE_DEG cells, one small JSON file per cell. The website fetches only the
+// TILE_DEG × TILE_DEG cells (quarter degree: the densest, Vancouver, is ~700 kB), one small JSON file per cell. The website fetches only the
 // cells a route passes through and finds the stops in the browser, so adding a route
 // needs only a GPX. No I/O here (tiles-cli.ts writes them, browser.ts reads them).
 
@@ -8,8 +8,8 @@ import { M_PER_DEG_LAT, type LatLon } from "./geo.ts";
 import type { OsmElement } from "./overpass.ts";
 import type { Route, SegmentIndex } from "./route.ts";
 
-export const TILE_FORMAT = 1;
-export const TILE_DEG = 0.5;
+export const TILE_FORMAT = 2;
+export const TILE_DEG = 0.25;
 
 /** The tags classify.ts and build.ts read; everything else is dropped to keep tiles small. */
 export const KEEP_TAGS: readonly string[] = [
@@ -19,9 +19,10 @@ export const KEEP_TAGS: readonly string[] = [
   "operator", "fee", "reservation", "toilets", "capacity", "addr:city", "addr:place",
 ];
 
-/** `[type, id, lat, lon, tags, tagCount]`: type n/w/r; tagCount = tags on the OSM element
- *  before trimming (build.ts uses it to pick the best of a duplicate pair). */
-export type TileRecord = [string, number, number, number, Record<string, string>, number];
+/** `[type, id, lat, lon, tags, tagCount, tz]`: type n/w/r; tagCount = tags on the OSM element
+ *  before trimming (build.ts uses it to pick the best of a duplicate pair); tz = IANA zone,
+ *  looked up once when the tiles are built so the browser and the server agree on it. */
+export type TileRecord = [string, number, number, number, Record<string, string>, number, string];
 
 export interface TileIndex {
   format: number;
@@ -39,14 +40,15 @@ export function cellOf(lat: number, lon: number): string {
 const round6 = (x: number) => Math.round(x * 1e6) / 1e6;
 
 /** An element worth keeping (it classifies as a resupply stop), trimmed for a tile. */
-export function toRecord(el: OsmElement): TileRecord | null {
+export function toRecord(el: OsmElement, tzLookup: (lat: number, lon: number) => string): TileRecord | null {
   const tags = el.tags ?? {};
   if (classify(tags).length === 0) return null;
   const pos = el.center ?? (el.lat !== undefined && el.lon !== undefined ? { lat: el.lat, lon: el.lon } : null);
   if (!pos) return null;
   const kept: Record<string, string> = {};
   for (const k of KEEP_TAGS) if (tags[k] !== undefined) kept[k] = tags[k];
-  return [el.type[0], el.id, round6(pos.lat), round6(pos.lon), kept, Object.keys(tags).length];
+  const lat = round6(pos.lat), lon = round6(pos.lon);
+  return [el.type[0], el.id, lat, lon, kept, Object.keys(tags).length, tzLookup(lat, lon)];
 }
 
 const TYPES: Record<string, OsmElement["type"]> = { n: "node", w: "way", r: "relation" };
@@ -59,6 +61,17 @@ export function fromRecord(r: TileRecord): OsmElement {
   const type = TYPES[t];
   if (!type) throw new Error(`bad tile record type ${t}`);
   return type === "node" ? { type, id, lat, lon, tags } : { type, id, center: { lat, lon }, tags };
+}
+
+/** Time zone per position, from the records just loaded (key: `lat,lon`). */
+export function tzFromRecords(records: Iterable<TileRecord>): (lat: number, lon: number) => string {
+  const m = new Map<string, string>();
+  for (const r of records) m.set(`${r[2]},${r[3]}`, r[6]);
+  return (lat, lon) => {
+    const tz = m.get(`${lat},${lon}`);
+    if (!tz) throw new Error(`no time zone for ${lat},${lon}`);
+    return tz;
+  };
 }
 
 /** Cells within `radiusM` of the route (sampled every ≤ 1 km along each segment). */

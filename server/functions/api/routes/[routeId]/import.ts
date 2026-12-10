@@ -1,5 +1,5 @@
 import { json, problem, type Env } from "../../../../src/env.ts";
-import { IMPORT_CHUNK, importStop, INSERT_ROUTE_STOPS_SQL, INSERT_STOPS_SQL } from "../../../../src/imports.ts";
+import { IMPORT_CHUNK, importStop, storeStops } from "../../../../src/imports.ts";
 
 /**
  * POST /api/routes/:routeId/import  { pois: [...] } (≤ IMPORT_CHUNK route-file POIs)
@@ -25,13 +25,7 @@ export const onRequestPost: PagesFunction<Env, any, { user: string }> = async ({
     if (typeof r === "string") return problem(400, `Stop not valid: ${r}`);
     rows.push(r);
   }
-  const payload = JSON.stringify(rows);
-  if (payload.length > 95_000) return problem(413, "Chunk too large; send fewer stops per request");
-  const now = new Date().toISOString();
-  const [ins] = await env.DB.batch([
-    env.DB.prepare(INSERT_STOPS_SQL).bind(payload, now, `import:${data.user}`),
-    env.DB.prepare(INSERT_ROUTE_STOPS_SQL).bind(payload, routeId),
-    env.DB.prepare("UPDATE routes SET changed_since = 1 WHERE id = ?").bind(routeId),
-  ]);
-  return json({ ok: true, placed: rows.length, newStops: ins.meta.changes ?? 0 });
+  if (JSON.stringify(rows).length > 95_000) return problem(413, "Chunk too large; send fewer stops per request");
+  const newStops = await storeStops(env.DB, routeId, rows, `import:${data.user}`);
+  return json({ ok: true, placed: rows.length, newStops });
 };

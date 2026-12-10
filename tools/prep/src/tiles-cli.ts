@@ -11,6 +11,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
 import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
+import { loadTzLookup } from "./deps.ts";
 import { parseLine } from "./osm-file.ts";
 import { cellOf, cellsInBox, TILE_DEG, TILE_FORMAT, toRecord, type TileIndex, type TileRecord } from "./tiles.ts";
 
@@ -31,6 +32,7 @@ if (files.length === 0) {
   process.exit(2);
 }
 
+const tzLookup = await loadTzLookup();
 const byKey = new Map<string, TileRecord>();
 const covered = new Set<string>();
 for (const file of files) {
@@ -39,7 +41,7 @@ for (const file of files) {
     const el = parseLine(line);
     if (!el) continue;
     n++;
-    const rec = toRecord(el);
+    const rec = toRecord(el, tzLookup);
     if (!rec) continue;
     kept++;
     const [, , lat, lon] = rec;
@@ -68,7 +70,7 @@ for (const dir of new Set(files.map((f) => dirname(f)))) {
 }
 
 const outDir = join(values.out, `v${TILE_FORMAT}`);
-await rm(outDir, { recursive: true, force: true });
+await rm(values.out, { recursive: true, force: true }); // older formats too
 await mkdir(outDir, { recursive: true });
 let bytes = 0;
 for (const [c, list] of cells) {

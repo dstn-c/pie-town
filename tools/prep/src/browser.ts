@@ -1,16 +1,15 @@
 // Find a route's stops in the browser from a GPX and the map tiles (PLAN §5b phase 2).
-// Bundled into server/public/admin/match.js by `npm run bundle`. Same pipeline as the CLI
+// Bundled into server/public/js/match.js by `npm run bundle`. Same pipeline as the CLI
 // (build.ts), minus hours checking: the server checks hours when stops are edited, and
 // unreadable hours show as Unknown on the Karoo.
 
-import tzLookupFn from "@photostructure/tz-lookup";
 import { buildRouteData, type BuildReport } from "./build.ts";
 import { M_PER_MILE, simplifyIndices } from "./geo.ts";
 import { parseGpx } from "./gpx.ts";
 import type { OsmElement } from "./overpass.ts";
 import { buildRoute, SegmentIndex } from "./route.ts";
 import type { Poi } from "./schema.ts";
-import { cellsNearRoute, fromRecord, nearRoute, type TileIndex, type TileRecord } from "./tiles.ts";
+import { cellsNearRoute, fromRecord, nearRoute, TILE_FORMAT, tzFromRecords, type TileIndex, type TileRecord } from "./tiles.ts";
 
 export interface MatchOptions {
   routeId: string;
@@ -40,11 +39,13 @@ export async function matchGpx(gpxText: string, opts: MatchOptions): Promise<Mat
   const route = buildRoute(gpx.points);
   const index = new SegmentIndex(route);
 
+  if (opts.index.format !== TILE_FORMAT) throw new Error(`Stop map format ${opts.index.format}; this page needs ${TILE_FORMAT} (rebuild the tiles)`);
   const cells = cellsNearRoute(route, corridorM);
   const uncovered = cells.filter((c) => !(c in opts.index.cells));
   const wanted = cells.filter((c) => (opts.index.cells[c] ?? 0) > 0);
 
   const byKey = new Map<string, OsmElement>();
+  const records: TileRecord[] = [];
   let done = 0;
   opts.onProgress?.(0, wanted.length);
   const queue = [...wanted];
@@ -53,7 +54,10 @@ export async function matchGpx(gpxText: string, opts: MatchOptions): Promise<Mat
       for (const rec of await opts.fetchTile(c)) {
         const el = fromRecord(rec);
         const pos = el.center ?? { lat: el.lat!, lon: el.lon! };
-        if (nearRoute(index, pos, corridorM)) byKey.set(`${el.type}/${el.id}`, el);
+        if (nearRoute(index, pos, corridorM)) {
+          byKey.set(`${el.type}/${el.id}`, el);
+          records.push(rec);
+        }
       }
       opts.onProgress?.(++done, wanted.length);
     }
@@ -69,7 +73,7 @@ export async function matchGpx(gpxText: string, opts: MatchOptions): Promise<Mat
     version: 0,
     generatedAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
     corridorM,
-    tzLookup: (lat, lon) => (tzLookupFn as unknown as (a: number, b: number) => string)(lat, lon),
+    tzLookup: tzFromRecords(records),
     checkHours: () => null,
   });
 
@@ -98,3 +102,5 @@ export function simplifiedTrack(points: Array<{ lat: number; lon: number }>): Ar
     if (JSON.stringify(t).length <= TRACK_MAX_BYTES || t.length <= 2) return t;
   }
 }
+
+export { cellOf } from "./tiles.ts";

@@ -1,5 +1,5 @@
 import { json, problem, type Env } from "../../../src/env.ts";
-import { RESERVED_IDS, ROUTE_ID, TRACK_MAX_BYTES } from "../../../src/imports.ts";
+import { parseRouteInput, RESERVED_IDS, ROUTE_ID } from "../../../src/imports.ts";
 
 /** GET /api/routes: routes with stop counts and publish state. */
 export const onRequestGet: PagesFunction<Env> = async ({ env }) => {
@@ -27,21 +27,9 @@ export const onRequestPost: PagesFunction<Env, any, { user: string }> = async ({
   }
   const id = String(b?.id ?? "");
   if (!ROUTE_ID.test(id) || RESERVED_IDS.has(id)) return problem(400, "Route id: 2–64 lowercase letters, digits and dashes (not a reserved word)");
-  const name = typeof b.name === "string" ? b.name.trim() : "";
-  if (!name || name.length > 120) return problem(400, "Name is required (up to 120 characters)");
-  const raceStart = b.raceStart ? String(b.raceStart) : null;
-  if (raceStart && !/^\d{4}-\d{2}-\d{2}$/.test(raceStart)) return problem(400, "Start date must be YYYY-MM-DD");
-  const raceDays = b.raceDays === undefined || b.raceDays === null ? 45 : Number(b.raceDays);
-  if (!Number.isInteger(raceDays) || raceDays < 1 || raceDays > 120) return problem(400, "Days must be 1–120");
-  let track: string | null = null;
-  if (b.track !== undefined && b.track !== null) {
-    if (!Array.isArray(b.track) || b.track.length < 2 || !b.track.every((p: unknown) => Array.isArray(p) && p.length === 2 && p.every((x) => typeof x === "number" && Number.isFinite(x)))) {
-      return problem(400, "track must be [[lat, lon], ...]");
-    }
-    track = JSON.stringify(b.track);
-    if (track.length > TRACK_MAX_BYTES) return problem(400, "track is too long; simplify it");
-  }
-  const lengthMi = typeof b.lengthMi === "number" && Number.isFinite(b.lengthMi) ? Math.round(b.lengthMi * 10) / 10 : null;
+  const input = parseRouteInput(b);
+  if (typeof input === "string") return problem(400, input);
+  const { name, raceStart, raceDays, track, lengthMi } = input;
 
   const existing = await env.DB.prepare("SELECT id FROM routes WHERE id = ?").bind(id).first();
   if (existing && b.replace !== true) return json({ error: `A route called ${id} already exists`, exists: true }, { status: 409 });

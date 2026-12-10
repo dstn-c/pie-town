@@ -13,7 +13,7 @@
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
     "typecheck": "tsc -p .",
     "tiles": "node --experimental-strip-types --no-warnings src/tiles-cli.ts",
-    "bundle": "esbuild src/browser.ts --bundle --format=esm --minify --target=es2020 --legal-comments=inline --outfile=../../server/public/admin/match.js"
+    "bundle": "esbuild src/browser.ts --bundle --format=esm --minify --target=es2020 --legal-comments=inline --outfile=../../server/public/js/match.js"
   },
   "dependencies": {
     "@photostructure/tz-lookup": "^11.0.0",

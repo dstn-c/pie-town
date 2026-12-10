@@ -1,3 +1,6 @@
 # Copy to .dev.vars for `npm run dev` on your own machine only. Skips the Access login for
 # requests to localhost; it has no effect on the deployed site.
 DEV_NO_AUTH=1
+# Local Strava stand-in: node test/mock-strava/server.mjs route.gpx (honoured on localhost only).
+STRAVA_CLIENT_SECRET=dev-secret
+STRAVA_BASE_URL=http://localhost:8790

@@ -184,3 +184,64 @@ test("route ids", () => {
   assert.ok(!ROUTE_ID.test("Tour Divide"));
   assert.ok(RESERVED_IDS.has("tiles") && RESERVED_IDS.has("admin"));
 });
+
+import { readFileSync } from "node:fs";
+import { cellOf, indexTile, stopFromTile, TILE_DEG, TILE_FORMAT } from "../src/verify.ts";
+import * as prepTiles from "../../tools/prep/src/tiles.ts";
+import { parseRouteInput, riderRouteId } from "../src/imports.ts";
+import { openTokens, sealTokens } from "../src/strava.ts";
+
+test("server copy of classify.ts matches the prep tool's", () => {
+  const strip = (s: string) => s.split("\n").filter((l) => !/^\/\/ (COPY|uses it)|import type \{ Category \}|export type Category/.test(l)).join("\n");
+  assert.equal(strip(readFileSync(new URL("../src/classify.ts", import.meta.url), "utf8")), strip(readFileSync(new URL("../../tools/prep/src/classify.ts", import.meta.url), "utf8")));
+  assert.equal(TILE_DEG, prepTiles.TILE_DEG);
+  assert.equal(TILE_FORMAT, prepTiles.TILE_FORMAT);
+  assert.equal(cellOf(40.58, -105.08), prepTiles.cellOf(40.58, -105.08));
+});
+
+test("stopFromTile builds riders' stops from the stop map only", () => {
+  const tz = "America/Denver";
+  const tile = indexTile(JSON.stringify([
+    ["n", 11, 40.58, -105.08, { amenity: "cafe", name: "Bean There", opening_hours: " Mo-Su 07:00-15:00 " }, 4, tz],
+    ["w", 12, 40.59, -105.09, { tourism: "camp_site", name: "Lory SP", drinking_water: "yes" }, 6, tz],
+    ["n", 13, 40.6, -105.1, { natural: "spring" }, 1, tz],
+  ]));
+  const cell = cellOf(40.58, -105.08);
+  const cafe = stopFromTile(tile, cell, { id: "osm:node/11", routeMile: 3.2, detourM: 40.4, name: "FREE BEER", hours: "24/7" } as any) as any;
+  assert.deepEqual(
+    { name: cafe.name, category: cafe.category, hours: cafe.hours, tz: cafe.tz, lat: cafe.lat, detourM: cafe.detourM, stopId: cafe.stopId },
+    { name: "Bean There", category: "food", hours: "Mo-Su 07:00-15:00", tz, lat: 40.58, detourM: 40, stopId: "osm:node/11" },
+  );
+  const water = stopFromTile(tile, cell, { id: "osm:way/12#water#p2", routeMile: 9, detourM: 0 }) as any;
+  assert.equal(water.category, "water");
+  assert.equal(water.notes, "Campground water");
+  assert.equal(water.stopId, "osm:way/12#water");
+  assert.match(stopFromTile(tile, cell, { id: "osm:way/12", routeMile: 9, detourM: 0 }) as string, /category/, "multi-category needs a suffix");
+  assert.match(stopFromTile(tile, cell, { id: "osm:node/11#water", routeMile: 9, detourM: 0 }) as string, /category/);
+  assert.equal((stopFromTile(tile, cell, { id: "osm:node/13", routeMile: 1, detourM: 0 }) as any).name, "Spring");
+  assert.match(stopFromTile(tile, cell, { id: "osm:node/99", routeMile: 1, detourM: 0 }) as string, /not in the stop map/);
+  assert.match(stopFromTile(tile, "1_1", { id: "osm:node/11", routeMile: 1, detourM: 0 }) as string, /another map area/);
+  assert.match(stopFromTile(tile, cell, { id: "gpx:creek", routeMile: 1, detourM: 0 }) as string, /bad id/);
+  assert.match(stopFromTile(tile, cell, { id: "osm:node/11", routeMile: -1, detourM: 0 }) as string, /route mile/);
+});
+
+test("parseRouteInput and rider route ids", () => {
+  assert.equal(typeof parseRouteInput({ name: "" }), "string");
+  assert.equal(typeof parseRouteInput({ name: "x", raceStart: "June 1" }), "string");
+  const ok = parseRouteInput({ name: " Great Divide ", raceDays: 30, track: [[40, -105], [41, -106]], lengthMi: 12.345 }) as any;
+  assert.equal(ok.name, "Great Divide");
+  assert.equal(ok.lengthMi, 12.3);
+  const id = riderRouteId("Great Divide 2027 — Banff → Antelope Wells!");
+  assert.match(id, /^great-divide-2027-banff-antelope-wells-[a-z2-9]{4}$/);
+  assert.ok(ROUTE_ID.test(id));
+  assert.notEqual(riderRouteId("x"), riderRouteId("x"));
+});
+
+test("Strava tokens are sealed with the client secret", async () => {
+  const env = { STRAVA_CLIENT_SECRET: "s3cret" } as any;
+  const t = { access: "a", refresh: "r", expiresAt: 123, scope: "read" };
+  const sealed = await sealTokens(env, t);
+  assert.ok(!sealed.includes("\"r\""));
+  assert.deepEqual(await openTokens(env, sealed), t);
+  await assert.rejects(openTokens({ STRAVA_CLIENT_SECRET: "other" } as any, sealed));
+});

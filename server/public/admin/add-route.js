@@ -1,9 +1,9 @@
 // "Add route" on the admin page (PLAN §5b phase 2): GPX → stops found in the browser from
-// the map tiles (/tiles/v1) → route and stops sent to /api in chunks → ready to publish.
-import { matchGpx } from "./match.js";
+// the map tiles (/tiles/v2) → route and stops sent to /api in chunks → ready to publish.
+import { matchGpx } from "../js/match.js";
 
 const $ = (id) => document.getElementById(id);
-const TILES = "/tiles/v1";
+const TILES = "/tiles/v2";
 const CHUNK_BYTES = 60_000;
 let gpxText = null;
 let found = null;

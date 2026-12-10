@@ -87,10 +87,35 @@ Access's signed token itself (`src/access.ts`), so a misconfigured Access app ca
   and the route appears in the Karoo's route list. (The prep tool + `seed.bat` still works,
   e.g. to merge a community GPX of POIs.)
 
+## Riders' routes (/my/)
+
+Anyone can open **/my/**, sign in with Strava, pick one of their saved Strava routes (or
+upload a GPX) and get it on their Karoo: the page finds the stops from the stop map, the
+server saves the route under the rider's account and publishes it to the route list.
+
+- **Stops come from the stop map, not the browser.** A rider's browser only says which
+  OpenStreetMap stops the route passes and at which mile; the server looks each one up in its
+  map tile and fills in name, hours, time zone and position itself. Stops already in Pie Town
+  keep their edits. Riders can't edit stops yet (that's phase 4, with moderation).
+- Limits: 20 routes per rider, 4,000 stops per route. Riders can delete their routes or their
+  whole account (which also disconnects Strava and deletes their routes; shared stops stay).
+- Strava tokens are stored encrypted (key derived from the client secret); sessions are
+  random cookies whose SHA-256 is stored. Moderators still use Cloudflare Access on /admin.
+
+Setup (once):
+1. Strava app at strava.com/settings/api: website `https://pie-town-routes.pages.dev`,
+   callback domain `pie-town-routes.pages.dev`. Its Client ID is in `wrangler.toml`.
+2. **`strava-secret.bat`**: paste the Client Secret (stored as a Cloudflare secret).
+3. **`update.bat`** (applies migration 0005 and deploys).
+
+New Strava apps allow only their owner to sign in until Strava approves more athletes
+(Strava developer settings → request a capacity increase).
+
 ## Stop map (tiles)
 
-"Add route" reads `public/tiles/v1/`: the OpenStreetMap extracts cut into half-degree cells
-(one small JSON file each, ~11 MB in all for the Tour Divide states, cached by Cloudflare).
+"Add route" and /my/ read `public/tiles/v2/`: the OpenStreetMap extracts cut into
+quarter-degree cells (one small JSON file each with time zones looked up; ~12 MB in 2,825
+files for the Tour Divide states, cached by Cloudflare).
 They're generated on your PC and uploaded with each deploy, not kept in git:
 
 1. `run-extract.bat` (or `npm run extract` in tools/prep) for fresh OSM data, any regions.
@@ -120,7 +145,8 @@ migrations (answer `y` if asked) and deploys to the main site.
 copy .dev.vars.example .dev.vars   # DEV_NO_AUTH=1: skip Access on localhost only
 npm run migrate:local
 npm run seed -- ..\tools\prep\out\fc-steamboat.json --local
-npm run dev                         # http://localhost:8788/admin/
+npm run dev                         # http://localhost:8788/admin/ and /my/
+node test/mock-strava/server.mjs route.gpx   # stand-in Strava for /my/ (see .dev.vars.example)
 npm test                            # Access tokens, strict hours, publish, seed
 ```
 

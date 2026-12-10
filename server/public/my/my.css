@@ -1,0 +1,33 @@
+:root { --bg:#14191d; --panel:#1d2428; --line:#2c353b; --text:#e9eef1; --dim:#9aa7af; --accent:#e0a800; color-scheme: dark; }
+[hidden] { display:none !important; }
+* { box-sizing: border-box; }
+body { margin:0 auto; max-width:46rem; font:16px/1.45 system-ui, sans-serif; background:var(--bg); color:var(--text); padding:0 1rem 2rem; }
+header { padding:1rem 0 .5rem; display:flex; flex-wrap:wrap; justify-content:space-between; gap:.5rem; align-items:baseline; }
+h1 { font-size:1.2rem; margin:0; } h1 a { color:inherit; text-decoration:none; }
+h2 { font-size:1.05rem; margin:0 0 .6rem; }
+a { color:var(--accent); }
+.dim { color:var(--dim); } .small { font-size:.88rem; }
+.card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:1rem; margin:.9rem 0; }
+.card p { margin:.4rem 0 .8rem; }
+input, button { font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:.45rem .6rem; }
+input { width:100%; }
+button { cursor:pointer; }
+button.primary { background:var(--accent); color:#111; border-color:var(--accent); font-weight:600; }
+button:disabled { opacity:.45; cursor:default; }
+button.ghost { background:transparent; }
+button.link { background:none; border:0; padding:0; color:var(--dim); text-decoration:underline; }
+a.strava { display:inline-block; background:#fc4c02; color:#fff; font-weight:700; padding:.6rem 1rem; border-radius:6px; text-decoration:none; }
+.banner { margin:.75rem 0 0; padding:.6rem .8rem; border-radius:6px; background:#3a2a10; border:1px solid #6b4d14; }
+.banner.ok { background:#123020; border-color:#1f5a37; }
+.list { list-style:none; margin:0; padding:0; }
+.list li { padding:.6rem 0; border-bottom:1px solid var(--line); display:flex; gap:.6rem; align-items:center; justify-content:space-between; flex-wrap:wrap; }
+.list li:last-child { border-bottom:0; }
+.list .t { font-weight:600; } .list .s { color:var(--dim); font-size:.9rem; }
+.list.pick li { cursor:pointer; } .list.pick li:hover, .list.pick li.sel { background:var(--bg); }
+.tabs { display:flex; gap:.4rem; margin-bottom:.6rem; }
+.tab.on { border-color:var(--accent); color:var(--accent); }
+form { display:grid; gap:.7rem; margin-top:.9rem; border-top:1px solid var(--line); padding-top:.9rem; }
+label { display:grid; gap:.25rem; }
+.row { display:flex; gap:.6rem; align-items:end; flex-wrap:wrap; } .row label { flex:1 1 10rem; }
+.preview { white-space:pre-line; font-size:.92rem; } .preview.err { color:#ff8a80; } .preview.ok { color:#9be7b0; }
+footer { margin-top:1.5rem; } footer a { color:var(--dim); }
