@@ -34,11 +34,11 @@ import timber.log.Timber
  * download runs offline: a cached square is used whenever the download fails.
  *
  * /tiles/v2/squares.txt lists the squares that have stops, so empty ones aren't fetched, and
- * squares built after a cached copy are fetched again. Up to [PARALLEL] downloads run at once.
+ * squares built after a cached copy are fetched again. Squares over the Karoo's 100 KB download
+ * limit come in pieces (/tiles/v2/parts/). Up to [PARALLEL] downloads run at once.
  *
- * Known gaps until the server's stop packs exist: riders' fixes aren't included, opening
- * hours use the simple on-device parser, and the few city squares over the Karoo's 100 KB
- * download limit can't be fetched.
+ * Known gaps until the server's stop packs exist: riders' fixes aren't included, and opening
+ * hours use the simple on-device parser.
  */
 object NavigatedStops {
     sealed interface State {
@@ -96,8 +96,12 @@ object NavigatedStops {
 
     fun stop() { job?.cancel(); job = null }
 
-    /** Squares that have stops, from /tiles/v2/squares.txt; null until fetched once. */
-    private class SquareList(val builtAtMs: Long, val withStops: Set<String>, val fetchedMs: Long)
+    /**
+     * Squares that have stops, from /tiles/v2/squares.txt, with how many pieces each is split
+     * into (1 = the whole file; more = /tiles/v2/parts/<square>.<n>.json, for squares over the
+     * Karoo's 100 KB download limit).
+     */
+    private class SquareList(val builtAtMs: Long, val parts: Map<String, Int>, val fetchedMs: Long)
 
     @Volatile private var squareList: SquareList? = null
 
@@ -121,7 +125,9 @@ object NavigatedStops {
     private fun parseList(text: String, fetchedMs: Long): SquareList? = try {
         val lines = text.trim().lines()
         SquareList(Instant.parse(lines[0].trim()).toEpochMilli(),
-            lines.getOrNull(1)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.toSet() ?: emptySet(), fetchedMs)
+            lines.getOrNull(1)?.split(',')?.map { it.trim() }?.filter { it.isNotEmpty() }?.associate {
+                it.substringBefore('*') to (it.substringAfter('*', "1").toIntOrNull() ?: 1)
+            } ?: emptyMap(), fetchedMs)
     } catch (e: RuntimeException) {
         null
     }
@@ -130,37 +136,43 @@ object NavigatedStops {
     private suspend fun find(karoo: KarooSystemService, dir: File, line: RouteLine): Int = coroutineScope {
         val list = squareList(karoo, dir)
         // In route order; with the list, only squares that have stops (most squares are empty).
-        val cells = RouteMatcher.cellsNear(line).filter { list == null || it in list.withStops }
-        val texts = arrayOfNulls<String>(cells.size)
+        val cells = RouteMatcher.cellsNear(line).filter { list == null || it in list.parts }
+        // One file per square, or per piece of a split square.
+        val files = cells.flatMap { cell ->
+            val n = list?.parts?.get(cell) ?: 1
+            if (n <= 1) listOf(cell to "$cell.json") else (1..n).map { cell to "parts/$cell.$it.json" }
+        }
+        val texts = arrayOfNulls<String>(files.size)
         val stale = AtomicInteger()
         val done = AtomicInteger()
         val gate = Semaphore(PARALLEL)
-        cells.mapIndexed { i, cell ->
+        files.mapIndexed { i, (_, path) ->
             async {
                 gate.withPermit {
-                    val file = File(dir, "$cell.json")
+                    val file = File(dir, path)
                     val age = System.currentTimeMillis() - file.lastModified()
                     val fresh = file.exists() && age < REFRESH_MS && (list == null || file.lastModified() > list.builtAtMs)
-                    texts[i] = if (fresh) file.readText() else download(karoo, cell, file)
+                    texts[i] = if (fresh) file.readText() else download(karoo, path, file)
                         ?: file.takeIf { it.exists() }?.readText()?.also { stale.incrementAndGet() }
                     val n = done.incrementAndGet()
-                    if (_state.value !is State.Ready) _state.value = State.Finding(n, cells.size)
+                    if (_state.value !is State.Ready) _state.value = State.Finding(n, files.size)
                 }
             }
         }.awaitAll()
         val records = ArrayList<TileRecord>()
-        var missing = 0
-        cells.forEachIndexed { i, cell ->
+        val missingCells = HashSet<String>()
+        files.forEachIndexed { i, (cell, path) ->
             val text = texts[i]
-            if (text == null) { missing++; return@forEachIndexed }
+            if (text == null) { missingCells += cell; return@forEachIndexed }
             try {
                 records += TileRecord.parseTile(text)
             } catch (e: RuntimeException) {
-                Timber.w(e, "Square $cell didn't parse")
-                File(dir, "$cell.json").delete()
-                missing++
+                Timber.w(e, "Square $path didn't parse")
+                File(dir, path).delete()
+                missingCells += cell
             }
         }
+        val missing = missingCells.size
         val pois = StopBuilder.build(line, records)
         Timber.i("Stops: ${pois.size} from ${cells.size} squares ($missing missing, ${stale.get()} stale)")
         _state.value = State.Ready(line, pois, cells.size, missing, stale.get(), Instant.now())
@@ -168,8 +180,8 @@ object NavigatedStops {
     }
 
     /** Downloads one square and saves it; null if it couldn't be fetched. An empty square is saved as []. */
-    private suspend fun download(karoo: KarooSystemService, cell: String, file: File): String? = try {
-        val text = String(RouteDownloader.get(karoo, "$BASE$cell.json"), Charsets.UTF_8)
+    private suspend fun download(karoo: KarooSystemService, path: String, file: File): String? = try {
+        val text = String(RouteDownloader.get(karoo, "$BASE$path"), Charsets.UTF_8)
         TileRecord.parseTile(text) // check before saving
         writeAtomically(file, text)
         text
@@ -181,12 +193,13 @@ object NavigatedStops {
             writeAtomically(file, "[]")
             "[]"
         } else {
-            Timber.w("Square $cell: ${e.message}")
+            Timber.w("Square $path: ${e.message}")
             null
         }
     }
 
     private fun writeAtomically(file: File, text: String) {
+        file.parentFile?.mkdirs()
         val tmp = File(file.parentFile, file.name + ".tmp")
         tmp.writeText(text)
         if (!tmp.renameTo(file)) { file.delete(); tmp.renameTo(file) }

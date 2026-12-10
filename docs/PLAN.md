@@ -225,8 +225,8 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
   (open/unknown spans for the coming weeks), plus a per-square change feed
 - [~] 3. Extension: on a new navigated route, fetch the squares it passes (phone or Wi-Fi), match,
   feed ResupplySummary; re-match on reroute (debounced); cache squares on the device.
-  First version uses the website's stop-map squares as-is (no riders' fixes, simple hours
-  parser, the 21 city squares over 100 KB can't be fetched)
+  First version uses the website's stop-map squares (no riders' fixes, simple hours parser);
+  update.bat writes squares.txt (squares with stops) and splits squares over 80 KB into pieces
 - [ ] 4. Regions screen: download whole states before a trip; refresh when online
 - [ ] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
