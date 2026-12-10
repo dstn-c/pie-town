@@ -161,11 +161,26 @@ async function publish() {
   const r = state.route;
   if (!confirm(`Publish a new version of ${r.name || r.id}? Karoos following it will download it the next time they check.`)) return;
   $("publish").disabled = true;
-  $("publish").textContent = "Publishing…";
   try {
-    const p = await api(`/api/routes/${encodeURIComponent(r.id)}/publish`, { method: "POST" });
-    banner(`Published ${p.routeId} v${p.version}: ${p.pois} stops, ${p.expanded} with hours, ${(p.bytes / 1024).toFixed(0)} KB` +
-      (p.failed.length ? ` · ${p.failed.length} with hours that couldn't be evaluated (shown as ?)` : ""), true);
+    // Stops without precomputed hours are prepared a few at a time (CPU limits), then published.
+    for (;;) {
+      $("publish").textContent = "Publishing…";
+      const res = await fetch(`/api/routes/${encodeURIComponent(r.id)}/publish`, { method: "POST" });
+      const body = await res.json().catch(() => ({}));
+      if (res.ok) {
+        banner(`Published ${body.routeId} v${body.version}: ${body.pois} stops, ${body.expanded} with hours, ${(body.bytes / 1024).toFixed(0)} KB`, true);
+        break;
+      }
+      if (res.status !== 409 || !body.needsPrepare) throw new Error(body.error || `HTTP ${res.status}`);
+      let left = body.needsPrepare;
+      const total = left;
+      while (left > 0) {
+        $("publish").textContent = `Preparing ${total - left}/${total}…`;
+        const p = await api(`/api/routes/${encodeURIComponent(r.id)}/prepare`, { method: "POST" });
+        if (p.built === 0) throw new Error("Preparing made no progress");
+        left = p.remaining;
+      }
+    }
     await loadRoutes(r.id);
   } catch (e) { banner("Publish failed: " + e.message); showRouteInfo(); }
 }

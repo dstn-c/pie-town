@@ -75,8 +75,17 @@ Access's signed token itself (`src/access.ts`), so a misconfigured Access app ca
   Typed hours default to source **Phone call**.
 - **Closed** leaves a stop out of route files (history kept).
 - **Publish** when you're done editing: Karoos see the new version within 30 minutes, or right
-  away with **Check for update** on the Karoo.
+  away with **Check for update** on the Karoo. Each stop's route-file entry (with its hours
+  spans) is precomputed when you save it, so publishing stays within Workers Free's 10 ms
+  CPU per request even for the Tour Divide. Right after loading a route, Publish first shows
+  "Preparing n/N…" while it fills in the missing entries a few at a time (~2 s for the Tour
+  Divide). The 5 newest versions of each route are kept.
 - Add a route: build it with the prep tool, then `npm run seed -- <file> --remote`.
+
+## Updating the server
+
+After new server code arrives, double-click **`update.bat`**: it applies any new database
+migrations (answer `y` if asked) and deploys to the main site.
 
 ## Local development
 

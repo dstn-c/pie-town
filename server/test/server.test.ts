@@ -48,7 +48,9 @@ test("verifyAccess rejects missing, forged, expired and foreign tokens", async (
 const where = { lat: 40.8, lon: -105.6, tz: "America/Denver" };
 
 test("checkHours is strict and suggests clean forms", () => {
-  assert.deepEqual(checkHours("Mo-Sa 07:00-19:00; Su 08:00-17:00; PH off", where), { error: null, suggestion: null });
+  assert.deepEqual(checkHours("Mo-Sa 07:00-19:00; Su 08:00-17:00; PH off", where), { error: null, suggestion: null, normalized: "Mo-Sa 07:00-19:00; Su 08:00-17:00; PH off" });
+  // Lowercase passes without warnings; it is stored tidied.
+  assert.equal(checkHours("mo-su 12:00-20:00", where).normalized, "Mo-Su 12:00-20:00");
   const loose = checkHours("7am-9pm daily", where);
   assert.match(loose.error!, /24 hours/);
   assert.equal(loose.suggestion, "Mo-Su 07:00-21:00");
@@ -76,6 +78,7 @@ test("buildRouteFile: order, closed stops left out, spans across the DST change"
   const built = buildRouteFile(route, stops, 5, "2026-12-09T00:00:00Z", "https://pie-town-routes.pages.dev/fc-steamboat/latest.json");
   const d = JSON.parse(built.body);
   assert.deepEqual(Object.keys(d), ["routeId", "version", "generatedAt", "timezoneStrategy", "hoursWindow", "updateUrl", "pois"]);
+  assert.deepEqual(Object.keys(d.pois[0]).slice(0, 4), ["id", "routeMile", "detourM", "name"]);
   assert.deepEqual(d.pois.map((p: any) => p.id), ["a", "b", "b#p2"]);
   assert.equal(d.pois[1].routeMile, 20.46);
   assert.equal(d.pois[0].open, null); // no hours
@@ -113,4 +116,23 @@ test("sqlFor keeps edited stops, replaces the route's stop list, starts at the f
   assert.equal((sql.match(/INSERT INTO route_stops/g) || []).length, 2);
   assert.match(sql, /'O''Brien''s'/);
   assert.throws(() => sqlFor({ routeId: "Bad; DROP", pois: [] }, { now: "x" }), /bad routeId/);
+});
+
+test("assembleRouteFile from fragments equals building from stops; Tour Divide-size assembly is cheap", async () => {
+  const { buildFragment, windowOf } = await import("../src/fragments.ts");
+  const { assembleRouteFile } = await import("../src/publish.ts");
+  const stops = [stop({ id: "x", poi_id: "x", hours: "Mo-Su 07:00-19:00", hours_source: "osm" }), stop({ id: "y", poi_id: "y#p2", route_mile: 3 })];
+  const w = windowOf(route).window;
+  const rows = stops.map((s) => ({ poi_id: s.poi_id, route_mile: s.route_mile, detour_m: s.detour_m, json: buildFragment(s, w) }));
+  const a = assembleRouteFile(route, rows, 5, "t", "https://h/fc-steamboat/latest.json");
+  const b = buildRouteFile(route, stops, 5, "t", "https://h/fc-steamboat/latest.json").body;
+  assert.equal(a, b);
+  // 1,300 rows with ~600-byte fragments: assembly must stay well under Workers Free's 10 ms.
+  const frag = rows[0].json;
+  const many = Array.from({ length: 1300 }, (_, i) => ({ poi_id: `osm:node/${i}`, route_mile: i * 2.07, detour_m: 100, json: frag }));
+  const t0 = performance.now();
+  for (let k = 0; k < 5; k++) assembleRouteFile(route, many, 5, "t", "https://h/x/latest.json");
+  const ms = (performance.now() - t0) / 5;
+  console.log(`assembly of 1300 POIs: ${ms.toFixed(2)} ms`);
+  assert.ok(ms < 8, `assembly took ${ms} ms`);
 });

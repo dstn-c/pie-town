@@ -2,6 +2,7 @@
 // PATCH /api/stops?id=<stop id>  → edit hours / hoursSource / hoursVerifiedAt / notes / closed / name
 // (Stop ids contain ':' and '/', so they travel in the query string.)
 import { json, problem, type Env } from "../../src/env.ts";
+import { rebuildStopFragments } from "../../src/fragments.ts";
 import { checkHours } from "../../src/hours.ts";
 import type { StopRow } from "../../src/publish.ts";
 
@@ -37,8 +38,10 @@ export const onRequestPatch: PagesFunction<Env, any, { user: string }> = async (
     if (h) {
       const c = checkHours(h, stop);
       if (c.error) return json({ error: `Hours not saved. ${c.error}`, suggestion: c.suggestion }, { status: 400 });
+      next.hours = c.normalized ?? h;
+    } else {
+      next.hours = null;
     }
-    next.hours = h || null;
   }
   if ("hoursSource" in body) {
     const s = str(body.hoursSource);
@@ -81,6 +84,8 @@ export const onRequestPatch: PagesFunction<Env, any, { user: string }> = async (
     env.DB.prepare("UPDATE routes SET changed_since = 1 WHERE id IN (SELECT route_id FROM route_stops WHERE stop_id = ?)").bind(id),
   ];
   await env.DB.batch(statements);
-  const updated = await env.DB.prepare("SELECT * FROM stops WHERE id = ?").bind(id).first();
+  const updated = await env.DB.prepare("SELECT * FROM stops WHERE id = ?").bind(id).first<StopRow>();
+  // Precompute this stop's route-file entries now, so Publish stays cheap.
+  await rebuildStopFragments(env, updated!);
   return json({ stop: updated, changed });
 };

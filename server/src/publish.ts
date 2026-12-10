@@ -1,6 +1,6 @@
 // Builds a route file (PLAN §6) from the stop store and records it as a new immutable version.
 import type { Env } from "./env.ts";
-import { expand, raceWindow } from "./hours.ts";
+import { buildFragment, entryFromFragment, windowOf } from "./fragments.ts";
 
 export interface StopRow {
   id: string; name: string; category: string; lat: number; lon: number; tz: string;
@@ -27,62 +27,70 @@ export async function sha256Hex(text: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** The route file body for `route` with these stops (closed stops are left out). Pure: tested without D1. */
+/**
+ * The route file body from route_stops rows that each carry their stop's fragment (closed stops
+ * already left out by the caller). Pure string work, so it fits Workers Free's CPU limit.
+ */
+export function assembleRouteFile(
+  route: RouteRow,
+  rows: Array<{ poi_id: string; route_mile: number; detour_m: number; json: string }>,
+  version: number,
+  generatedAt: string,
+  updateUrl: string,
+): string {
+  const w = windowOf(route);
+  const head: Record<string, unknown> = { routeId: route.id, version, generatedAt, timezoneStrategy: "per-poi" };
+  if (w.window) head.hoursWindow = [w.start, w.end];
+  head.updateUrl = updateUrl;
+  const sorted = [...rows].sort((a, b) => a.route_mile - b.route_mile || a.poi_id.localeCompare(b.poi_id));
+  const pois = sorted.map((r) => entryFromFragment(r.poi_id, r.route_mile, r.detour_m, r.json)).join(",");
+  return JSON.stringify(head).slice(0, -1) + `,"pois":[${pois}]}`;
+}
+
+/** Whole route file straight from stops (fragments built inline). For tests and small routes. */
 export function buildRouteFile(route: RouteRow, stops: RouteStopRow[], version: number, generatedAt: string, updateUrl: string) {
-  const window = route.race_start ? raceWindow(route.race_start, route.race_days) : null;
-  let expanded = 0;
-  const failed: Array<{ id: string; error: string }> = [];
-  const pois = stops
-    .filter((s) => !s.closed)
-    .sort((a, b) => a.route_mile - b.route_mile || a.poi_id.localeCompare(b.poi_id))
-    .map((s) => {
-      const poi: Record<string, unknown> = {
-        id: s.poi_id, name: s.name, category: s.category, lat: s.lat, lon: s.lon,
-        routeMile: Math.round(s.route_mile * 100) / 100, detourM: Math.round(s.detour_m), tz: s.tz,
-        hours: s.hours, hoursSource: s.hours ? s.hours_source : null, hoursVerifiedAt: s.hours_verified_at,
-        notes: s.notes, lastStatus: null,
-      };
-      if (window) {
-        poi.open = null;
-        poi.openUnknown = null;
-        if (s.hours) {
-          try {
-            const r = expand(s.hours, s, window);
-            poi.open = r.open;
-            poi.openUnknown = r.openUnknown;
-            expanded++;
-          } catch (e) {
-            failed.push({ id: s.poi_id, error: String((e as Error)?.message ?? e).split("\n")[0] });
-          }
-        }
-      }
-      return poi;
-    });
-  const data: Record<string, unknown> = { routeId: route.id, version, generatedAt, timezoneStrategy: "per-poi" };
-  if (window) data.hoursWindow = [window.start, window.end];
-  data.updateUrl = updateUrl;
-  data.pois = pois;
-  return { body: JSON.stringify(data), poiCount: pois.length, expanded, failed };
+  const w = windowOf(route);
+  const open = stops.filter((s) => !s.closed);
+  const rows = open.map((s) => ({ poi_id: s.poi_id, route_mile: s.route_mile, detour_m: s.detour_m, json: buildFragment(s, w.window) }));
+  const body = assembleRouteFile(route, rows, version, generatedAt, updateUrl);
+  return { body, poiCount: rows.length, expanded: open.filter((s) => s.hours).length, failed: [] as Array<{ id: string; error: string }> };
+}
+
+/** Thrown when fragments are missing and the admin page should call /prepare first. */
+export class NeedsPrepare extends Error {
+  readonly remaining: number;
+  constructor(remaining: number) {
+    super(`${remaining} stops need their hours prepared before publishing`);
+    this.remaining = remaining;
+  }
 }
 
 export async function publishRoute(env: Env, routeId: string, origin: string, by: string) {
   const route = await env.DB.prepare("SELECT * FROM routes WHERE id = ?").bind(routeId).first<RouteRow>();
   if (!route) throw new Error(`no route ${routeId}`);
-  const { results } = await env.DB.prepare(
-    `SELECT s.*, rs.poi_id, rs.route_mile, rs.detour_m FROM route_stops rs JOIN stops s ON s.id = rs.stop_id WHERE rs.route_id = ?`,
-  ).bind(routeId).all<RouteStopRow>();
+  const w = windowOf(route);
+  const { results } = await env.DB.prepare(`
+    SELECT rs.poi_id, rs.route_mile, rs.detour_m, f.json, s.hours IS NOT NULL AS has_hours
+    FROM route_stops rs JOIN stops s ON s.id = rs.stop_id
+    LEFT JOIN stop_fragments f ON f.stop_id = s.id AND f.window_start = ? AND f.window_end = ?
+    WHERE rs.route_id = ? AND s.closed = 0`).bind(w.start, w.end, routeId)
+    .all<{ poi_id: string; route_mile: number; detour_m: number; json: string | null; has_hours: number }>();
+  const missing = results.filter((r) => r.json === null).length;
+  if (missing > 0) throw new NeedsPrepare(missing);
   const version = route.current_version + 1;
   const generatedAt = new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-  const built = buildRouteFile(route, results, version, generatedAt, `${origin}/${routeId}/latest.json`);
-  const bytes = new TextEncoder().encode(built.body).length;
-  const sha256 = await sha256Hex(built.body);
+  const body = assembleRouteFile(route, results as Array<{ poi_id: string; route_mile: number; detour_m: number; json: string }>, version, generatedAt, `${origin}/${routeId}/latest.json`);
+  const bytes = new TextEncoder().encode(body).length;
+  const sha256 = await sha256Hex(body);
   await env.DB.batch([
     env.DB.prepare(
       "INSERT INTO route_versions (route_id, version, generated_at, body, bytes, sha256, published_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).bind(routeId, version, generatedAt, built.body, bytes, sha256, by),
+    ).bind(routeId, version, generatedAt, body, bytes, sha256, by),
     // Guard against a concurrent publish: only advance from the version we built on.
     env.DB.prepare("UPDATE routes SET current_version = ?, changed_since = 0 WHERE id = ? AND current_version = ?")
       .bind(version, routeId, route.current_version),
+    // Keep the 5 newest versions; Karoos only ever fetch the latest.
+    env.DB.prepare("DELETE FROM route_versions WHERE route_id = ? AND version <= ?").bind(routeId, version - 5),
   ]);
-  return { routeId, version, bytes, sha256, pois: built.poiCount, expanded: built.expanded, failed: built.failed };
+  return { routeId, version, bytes, sha256, pois: results.length, expanded: results.filter((r) => r.has_hours).length, failed: [] };
 }
