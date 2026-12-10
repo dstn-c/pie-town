@@ -20,6 +20,9 @@ import pietown.core.eta.PaceSource
 import pietown.core.eta.PositionSample
 import pietown.core.eta.RouteDistanceTracker
 import pietown.core.hours.IntervalHoursEvaluator
+import pietown.core.hours.SimpleHoursEvaluator
+import pietown.core.match.Geo
+import pietown.core.match.Polyline
 import pietown.core.model.PoiCategory
 import pietown.core.status.CategorySummary
 import pietown.core.status.ResupplyPlanner
@@ -46,6 +49,8 @@ sealed interface ResupplyUi {
         val pace: String,
         /** Off route: position is held at the last on-route value. */
         val offRoute: Boolean,
+        /** The next stops of every category, for the Stops ahead field. */
+        val ahead: List<pietown.core.status.AheadLine> = emptyList(),
     ) : ResupplyUi
 }
 
@@ -54,8 +59,9 @@ sealed interface ResupplyUi {
  * recent position samples, and every [TICK_MS] recomputes the food and water outlook with
  * the :core planner. Everything runs on the device; no network.
  *
- * Position = Karoo route distance − DISTANCE_TO_DESTINATION (the route loaded on the Karoo
- * must be the one the route file was built from). Off route, the last value is held.
+ * Stops come from the route the Karoo is navigating ([NavigatedStops]); a Pie Town route file
+ * is the fallback, and then the route loaded on the Karoo must be the one the file was built from.
+ * Position = Karoo route distance − DISTANCE_TO_DESTINATION. Off route, the last value is held.
  * Elevation for pace uses Karoo's cumulative ELEVATION_GAIN, which is what the ETA engine's
  * climbing correction needs (gain only; descents aren't credited).
  */
@@ -72,8 +78,16 @@ class ResupplyTracker(
     private val samples = ArrayDeque<PositionSample>()
 
     @Volatile private var routeDistanceM: Double? = null
+    /**
+     * When the Karoo is guiding the rider back to the route (off route, or not at the route yet):
+     * where the way back meets the route (m along it) and how long the way back is (m).
+     */
+    @Volatile private var rejoinAlongM: Double? = null
+    @Volatile private var rejoinPathM: Double? = null
+    private var rejoinEncoded: String? = null
     @Volatile private var profile: ElevationProfile? = null
     @Volatile private var toGoM: Double? = null
+    @Volatile private var onRouteFlag: Boolean? = null
     @Volatile private var speedMps: Double? = null
     @Volatile private var gainM: Double? = null
     @Volatile private var imperial = true
@@ -87,6 +101,8 @@ class ResupplyTracker(
         jobs += scope.launch {
             karoo.streamDataFlow(DataType.Type.DISTANCE_TO_DESTINATION).collect {
                 toGoM = it.value(DataType.Field.DISTANCE_TO_DESTINATION)
+                // 0 while the Karoo says the rider isn't on the route; absent on older firmware.
+                onRouteFlag = it.value(DataType.Field.ON_ROUTE)?.let { v -> v != 0.0 }
             }
         }
         jobs += scope.launch { karoo.streamDataFlow(DataType.Type.SPEED).collect { speedMps = it.value() } }
@@ -98,6 +114,9 @@ class ResupplyTracker(
         }
         jobs += scope.launch {
             RouteStore.state.collect { recompute() }
+        }
+        jobs += scope.launch {
+            NavigatedStops.state.collect { recompute() }
         }
         jobs += scope.launch {
             while (true) {
@@ -117,6 +136,8 @@ class ResupplyTracker(
     private fun onNavigation(nav: OnNavigationState) {
         val route = nav.state as? OnNavigationState.NavigationState.NavigatingRoute
         val newDistance = route?.routeDistance
+        NavigatedLine.update(route?.routePolyline, route?.name, route?.reversed ?: false, newDistance)
+        onRejoin(route?.rejoinPolyline, route?.rejoinDistance)
         if (newDistance == routeDistanceM && (route == null) == (profile == null)) return
         Timber.i("Navigation: route ${newDistance?.let { "%.1f km".format(it / 1000) } ?: "none"}")
         if (newDistance != routeDistanceM) {
@@ -132,6 +153,21 @@ class ResupplyTracker(
         recompute()
     }
 
+    /** Keeps the way back to the route; cheap when it hasn't changed. */
+    private fun onRejoin(encoded: String?, alongM: Double?) {
+        if (encoded == rejoinEncoded && alongM == rejoinAlongM) return
+        rejoinEncoded = encoded
+        rejoinAlongM = if (encoded.isNullOrEmpty()) null else alongM
+        rejoinPathM = if (encoded.isNullOrEmpty()) null else try {
+            val pts = Polyline.decode(encoded, 5)
+            pts.zipWithNext { a, b -> Geo.haversineM(a.lat, a.lon, b.lat, b.lon) }.sum()
+        } catch (e: IllegalArgumentException) {
+            null
+        }
+        Timber.i("Rejoin: ${rejoinPathM?.let { "way back %.1f km (Karoo rejoinDistance %.1f km)".format(it / 1000, (rejoinAlongM ?: 0.0) / 1000) } ?: "on route"}")
+        recompute()
+    }
+
     fun stop() {
         jobs.forEach { it.cancel() }
         jobs.clear()
@@ -139,7 +175,9 @@ class ResupplyTracker(
 
     private fun sample() {
         val total = routeDistanceM
-        val onRoute = total != null && toGoM != null
+        // DISTANCE_TO_DESTINATION includes the way back while the Karoo shows one, so only
+        // trust it on the route (RouteGraph does the same).
+        val onRoute = total != null && toGoM != null && rejoinPathM == null && onRouteFlag != false
         val along = distance.update(total, toGoM, onRouteWithoutRejoin = onRoute) ?: return
         // Off route the position is held; riding then would look like zero progress and drag pace down.
         if (!onRoute) return
@@ -153,38 +191,103 @@ class ResupplyTracker(
 
     @Synchronized
     private fun recompute() {
-        val route = when (val st = RouteStore.state.value) {
-            is RouteState.Missing -> { _ui.value = ResupplyUi.NoRouteFile("No route file"); return }
-            is RouteState.Failed -> { _ui.value = ResupplyUi.NoRouteFile("Route file error"); return }
-            is RouteState.Loaded -> st.route
+        // Stops for the route the Karoo is navigating (PLAN §5c). The Pie Town route file is the
+        // fallback while the Karoo hasn't handed over a route line.
+        val navigated = NavigatedStops.state.value
+        val pois: List<pietown.core.model.RoutePoi>
+        val evaluator: StatusEvaluator
+        val label: String
+        when {
+            navigated is NavigatedStops.State.Ready -> {
+                pois = navigated.pois
+                evaluator = StatusEvaluator(SimpleHoursEvaluator())
+                label = "Karoo route"
+            }
+            navigated is NavigatedStops.State.Finding -> {
+                _ui.value = ResupplyUi.NoRouteFile("Finding stops… ${navigated.done}/${navigated.total}")
+                return
+            }
+            else -> when (val st = RouteStore.state.value) {
+                is RouteState.Missing -> { _ui.value = ResupplyUi.NoRouteFile("No route"); return }
+                is RouteState.Failed -> { _ui.value = ResupplyUi.NoRouteFile("Route file error"); return }
+                is RouteState.Loaded -> {
+                    pois = st.route.data.pois
+                    evaluator = StatusEvaluator(IntervalHoursEvaluator(st.route.hours), hoursKey = { it.id })
+                    label = st.route.data.routeId
+                }
+            }
         }
-        val along = distance.lastDistanceM
+        // Not on the route: count from where the way back meets it, plus the way back itself.
+        val total = routeDistanceM
+        val toGo = toGoM
+        val rejoinAt: Double?
+        val extraM: Double
+        val wayBack = rejoinPathM ?: rejoinAlongM
+        if (wayBack != null && total != null && toGo != null) {
+            // The Karoo's distance to go = the way back + the route left from where it joins
+            // (seen on the device: rejoinDistance is the way back's length, not a route position).
+            rejoinAt = (total - (toGo - wayBack)).coerceIn(0.0, total)
+            extraM = wayBack
+        } else if (distance.lastDistanceM == null && total != null && toGo != null && toGo > total + 50) {
+            // Not at the route yet and no way back given: the extra distance to go is the ride to the start.
+            rejoinAt = 0.0
+            extraM = toGo - total
+        } else {
+            rejoinAt = null
+            extraM = 0.0
+        }
+        position = Position(total, toGo, onRouteFlag, rejoinAlongM, rejoinPathM, rejoinAt, extraM)
+        val along = rejoinAt ?: distance.lastDistanceM
         if (routeDistanceM == null || along == null) {
-            _ui.value = ResupplyUi.NotNavigating(route.data.routeId)
+            // Navigating, but not on the route yet and no way back from the Karoo.
+            _ui.value = if (routeDistanceM != null) ResupplyUi.NoRouteFile("Ride to the route to see stops") else ResupplyUi.NotNavigating(label)
             return
         }
         val now = Instant.now()
         val pace = engine.estimatePace(synchronized(samples) { samples.toList() })
-        val planner = ResupplyPlanner(engine, StatusEvaluator(IntervalHoursEvaluator(route.hours), hoursKey = { it.id }))
-        val statuses = planner.upcoming(route.data.pois, now, along, pace, profile)
+        val planner = ResupplyPlanner(engine, evaluator)
+        // Riding the way back first: arrive at the route later, and every stop is that much further.
+        val speed = pace.observedSpeedMps ?: pace.flatSpeedMps
+        val reachRoute = now.plusSeconds(if (speed > 0) (extraM / speed).toLong() else 0L)
+        val statuses = planner.upcoming(pois, reachRoute, along, pace, profile)
+        val shown = along - extraM // distances shown = route miles ahead + the way back
         val zone = ZoneId.systemDefault()
         val local = ZonedDateTime.ofInstant(now, zone)
         val units = imperial
         _ui.value = ResupplyUi.Ready(
-            food = ResupplySummary.category("FOOD", planner.outlook(statuses, PoiCategory.FOOD), along, local, units),
-            water = ResupplySummary.category("WATER", planner.outlook(statuses, PoiCategory.WATER), along, local, units),
+            food = ResupplySummary.category("FOOD", planner.outlook(statuses, PoiCategory.FOOD), shown, local, units),
+            water = ResupplySummary.category("WATER", planner.outlook(statuses, PoiCategory.WATER), shown, local, units),
             pace = if (pace.source == PaceSource.DEFAULT) {
                 "default pace"
             } else {
                 val v = pace.observedSpeedMps ?: pace.flatSpeedMps
                 if (units) "%.1f mph avg".format(v * 2.236936) else "%.1f km/h avg".format(v * 3.6)
             },
-            offRoute = toGoM == null,
+            offRoute = toGoM == null || rejoinAt != null,
+            ahead = ResupplySummary.ahead(statuses, shown, local, units, max = AHEAD_MAX),
         )
+        lastAhead = (_ui.value as ResupplyUi.Ready).ahead
     }
 
-    private companion object {
+    /** What the Karoo reported and what Pie Town made of it, for the status screen. */
+    data class Position(
+        val routeM: Double?, val toGoM: Double?, val onRoute: Boolean?,
+        val rejoinAlongM: Double?, val rejoinPathM: Double?,
+        /** Where Pie Town counts from when not on the route, and the extra distance to get there. */
+        val countFromM: Double?, val extraM: Double,
+    )
+
+    companion object {
+        @Volatile var position: Position? = null
+            private set
+
+        /** The latest stops ahead, for the Stops ahead screen. */
+        @Volatile var lastAhead: List<pietown.core.status.AheadLine> = emptyList()
+            private set
+
         const val TICK_MS = 15_000L
+        /** Enough for the tallest Stops ahead field and the map pins. */
+        const val AHEAD_MAX = 20
         const val MOVING_MPS = 1.0
         /** Longer than the ETA engine's 45-minute pace window. */
         val KEEP: Duration = Duration.ofHours(2)

@@ -31,6 +31,29 @@ data class CategorySummary(
     val nextOpen: SummaryLine?,
 )
 
+/** One stop in the "Stops ahead" list: a place, with every category it serves. */
+data class AheadLine(
+    /** "FOOD", "FOOD WATER", "LODGING", … in the order food, water, lodging, bike. */
+    val kinds: String,
+    val name: String,
+    val distance: String,
+    /** Time until arrival: "25m", "3h 20m". */
+    val inTime: String,
+    val eta: String,
+    val state: OpenState,
+    val stateLabel: String,
+    val detail: String,
+    /** Where it is, for the map layer: id of the main POI (with any #suffix), position, route mile, detour. */
+    val poiId: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    val routeM: Double = 0.0,
+    val detourM: Double = 0.0,
+    /** The main POI's category ("food", …) and name before trimming. */
+    val category: String = "",
+    val fullName: String = "",
+)
+
 /** Turns [ResupplyOutlook]s into display text (PLAN §4.4). Pure, so it is unit-tested on the JVM. */
 object ResupplySummary {
     const val MAX_NAME = 22
@@ -51,6 +74,47 @@ object ResupplySummary {
             ?.let { line(it, currentRouteM, now, imperial) }
         return CategorySummary(label, nearest, next)
     }
+
+    private val KIND_ORDER = listOf("food", "water", "lodging", "bike")
+
+    /**
+     * The next [max] stops of any category, for planning ahead ("another stop in 3 hours").
+     * A place serving several categories at the same pass (e.g. a campground with water) is one
+     * line; its state is the food/lodging/bike one when it has one (water alone is often unknown).
+     */
+    fun ahead(statuses: List<PoiStatus>, currentRouteM: Double, now: ZonedDateTime, imperial: Boolean, max: Int): List<AheadLine> {
+        val groups = ArrayList<MutableList<PoiStatus>>()
+        for (st in statuses.sortedBy { it.poi.routeMile }) {
+            val g = groups.firstOrNull { g ->
+                g[0].poi.baseId == st.poi.baseId && Math.abs(g[0].poi.routeMile - st.poi.routeMile) < SAME_PASS_MILES
+            }
+            if (g != null) g.add(st) else if (groups.size < max) groups.add(mutableListOf(st)) else continue
+        }
+        return groups.map { g ->
+            val main = g.minBy { if (it.poi.category == "water") 1 else 0 }
+            val l = line(main, currentRouteM, now, imperial)
+            val kinds = g.map { it.poi.category }.distinct().sortedBy { KIND_ORDER.indexOf(it).let { i -> if (i < 0) 99 else i } }
+            AheadLine(
+                kinds = kinds.joinToString(" ") { it.uppercase(Locale.US) },
+                name = l.name,
+                distance = l.distance,
+                inTime = duration(Duration.between(now.toInstant(), main.eta)),
+                eta = l.eta,
+                state = l.state,
+                stateLabel = l.stateLabel,
+                detail = l.detail,
+                poiId = main.poi.id,
+                lat = main.poi.lat,
+                lon = main.poi.lon,
+                routeM = main.poi.routeM,
+                detourM = main.poi.detourM,
+                category = main.poi.category,
+                fullName = main.poi.name,
+            )
+        }
+    }
+
+    private const val SAME_PASS_MILES = 1.0
 
     fun line(s: PoiStatus, currentRouteM: Double, now: ZonedDateTime, imperial: Boolean): SummaryLine {
         val aheadM = (s.poi.routeM - currentRouteM).coerceAtLeast(0.0) + s.poi.detourM

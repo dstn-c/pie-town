@@ -88,6 +88,7 @@ const index: TileIndex = {
 };
 for (const [c, list] of cells) if (!(c in index.cells)) index.cells[c] = list.length;
 await writeFile(join(outDir, "index.json"), JSON.stringify(index));
+// squares.txt and the split pieces for the Karoo are written by server/scripts/squares-list.mjs (update.bat).
 const biggest = Math.max(...[...cells.values()].map((l) => JSON.stringify(l).length));
 console.log(
   `${byKey.size} stops in ${cells.size} tiles (${Object.keys(index.cells).length} cells covered), ` +

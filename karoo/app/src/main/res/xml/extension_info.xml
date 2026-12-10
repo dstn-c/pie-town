@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <ExtensionInfo
     displayName="@string/extension_name"
-    icon="@drawable/ic_pietown"
+    icon="@drawable/ic_pietown_mark"
     id="pietown"
+    mapLayer="true"
     scansDevices="false">
 
     <!-- Next food and water ahead: miles, ETA, and whether it will be open on arrival.
@@ -13,4 +14,13 @@
         graphical="true"
         icon="@drawable/ic_pietown"
         typeId="resupply" />
+
+    <!-- The next stops of every kind with time until arrival ("in 3h 20m"), for planning ahead.
+         Shows as many as fit: two-line rows from about a third of the page, one-line below. -->
+    <DataType
+        description="@string/stops_ahead_description"
+        displayName="@string/stops_ahead"
+        graphical="true"
+        icon="@drawable/ic_pietown"
+        typeId="stops_ahead" />
 </ExtensionInfo>

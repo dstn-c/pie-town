@@ -145,7 +145,8 @@ The Effort Fields setup can be reused.
 - `NavigatingRoute(routePolyline: String /* Google encoded, precision 5 */, routeDistance: Double /* m */,
   routeElevationPolyline: String? /* (distance, elevation) pairs, Google-encoded precision 1, since 1.1.6 */,
   rejoinPolyline: String? /* path back to route; null when on route or breadcrumb */,
-  rejoinDistance: Double? /* distance along routePolyline where rejoin meets */,
+  rejoinDistance: Double? /* measured on a k24 (2026-12-10): the way back's length, not a route position;
+    DISTANCE_TO_DESTINATION = way back + route left from the join point */,
   name: String, reversed: Boolean, breadcrumb: Boolean, pois: List<Symbol.POI>, climbs: List<Climb> /* 1.1.6 */)`
 - `NavigatingToDestination(destination: Symbol.POI, polyline: String, elevationPolyline: String?, climbs)`.
   This happens if the rider uses "navigate to POI". The main route is then not in the state.

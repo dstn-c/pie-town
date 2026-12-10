@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var updateLine: TextView
+    private lateinit var lineInfo: TextView
     private lateinit var check: Button
     private var shownRoute: Any? = null
 
@@ -68,6 +69,11 @@ class MainActivity : Activity() {
             textSize = 16f
             setPadding(0, pad, 0, pad / 2)
         }
+        lineInfo = TextView(this).apply {
+            setTextColor(Color.rgb(0x9a, 0xa7, 0xaf))
+            textSize = 14f
+            setPadding(0, 0, 0, pad / 2)
+        }
         check = Button(this).apply {
             text = "Check for update"
             setOnClickListener {
@@ -83,6 +89,10 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, pad / 2)
         }
         catalogBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val stopsButton = Button(this).apply {
+            text = "Stops ahead (navigate to one)"
+            setOnClickListener { startActivity(android.content.Intent(this@MainActivity, StopsActivity::class.java)) }
+        }
         choose = Button(this).apply {
             text = "Choose a route"
             setOnClickListener { showCatalog() }
@@ -104,6 +114,8 @@ class MainActivity : Activity() {
             })
             addView(status)
             addView(updateLine)
+            addView(lineInfo)
+            addView(stopsButton)
             addView(reload)
             addView(check)
             addView(catalogLine)
@@ -188,7 +200,37 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun positionLine(): String {
+        val p = ResupplyTracker.position ?: return "Position: not yet"
+        fun km(m: Double?) = m?.let { "%.1f km".format(it / 1000) } ?: "–"
+        val way = if (p.rejoinPathM != null || p.rejoinAlongM != null) "way back ${km(p.rejoinPathM)} (Karoo ${km(p.rejoinAlongM)})" else "no way back"
+        val from = p.countFromM?.let { " · counting from ${km(it)} + ${km(p.extraM)}" } ?: ""
+        return "Position: ${km(p.toGoM)} to go of ${km(p.routeM)} · on route ${p.onRoute ?: "?"} · $way$from"
+    }
+
+    private fun showLine() {
+        val i = NavigatedLine.info.value
+        lineInfo.text = if (i == null) "Navigated route: none received" else {
+            val t = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(i.at)
+            val karoo = i.karooKm?.let { " (Karoo says %.1f km)".format(it) } ?: ""
+            "Navigated route: ${i.name ?: "unnamed"}\n" +
+                "%,d points · %.1f km%s%s\n".format(i.points, i.lineKm, karoo, if (i.reversed) " · reversed" else "") +
+                "${i.squares} map squares · received $t (#${i.changes})"
+        } + "\n" + positionLine() + "\n" + when (val st = NavigatedStops.state.value) {
+            NavigatedStops.State.NoLine -> "Stops: waiting for a navigated route"
+            is NavigatedStops.State.Finding -> "Stops: finding… ${st.done}/${st.total} squares"
+            is NavigatedStops.State.Ready -> {
+                val byCat = st.pois.groupingBy { it.category }.eachCount()
+                "Stops: ${st.pois.size} (food ${byCat["food"] ?: 0}, water ${byCat["water"] ?: 0}, " +
+                    "lodging ${byCat["lodging"] ?: 0}, bike ${byCat["bike"] ?: 0})" +
+                    (if (st.missing > 0) " · ${st.missing} squares not downloaded" else "") +
+                    (if (st.stale > 0) " · ${st.stale} out of date" else "")
+            }
+        }
+    }
+
     private fun showUpdate() {
+        showLine()
         val u = RouteUpdater.status.value
         val time = u.at?.let { " · " + DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(it) } ?: ""
         updateLine.text = "Updates: " + u.message + if (u.busy) "" else time

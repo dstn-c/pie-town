@@ -13,17 +13,21 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import pietown.core.status.AheadLine
 import pietown.core.status.CategorySummary
 import pietown.core.status.OpenState
 import pietown.core.status.SummaryLine
 import timber.log.Timber
 
-/** The Resupply data field (graphical). */
+/** The Resupply field (next food and water) and the Stops ahead field share this class. */
 @OptIn(ExperimentalGlanceRemoteViewsApi::class)
 class ResupplyDataType(
     private val tracker: ResupplyTracker,
     extension: String,
-) : DataTypeImpl(extension, "resupply") {
+    typeId: String = "resupply",
+) : DataTypeImpl(extension, typeId) {
+
+    private val list = typeId == STOPS_AHEAD
 
     private val glance = GlanceRemoteViews()
 
@@ -35,7 +39,9 @@ class ResupplyDataType(
         val source = if (config.preview) flowOf(SAMPLE) else tracker.ui
         scope.launch {
             source.collect { ui ->
-                val views = glance.compose(context, DpSize.Unspecified) { ResupplyView(ui, heightDp) }
+                val views = glance.compose(context, DpSize.Unspecified) {
+                    if (list) StopsAheadView(ui, heightDp) else ResupplyView(ui, heightDp)
+                }
                 updater.update(views.remoteViews)
             }
         }
@@ -46,7 +52,9 @@ class ResupplyDataType(
         }
     }
 
-    private companion object {
+    companion object {
+        const val STOPS_AHEAD = "stops_ahead"
+
         /** Shown in Karoo's page editor. */
         val SAMPLE = ResupplyUi.Ready(
             food = CategorySummary(
@@ -61,6 +69,12 @@ class ResupplyDataType(
             ),
             pace = "9.6 mph avg",
             offRoute = false,
+            ahead = listOf(
+                AheadLine("FOOD", "Pie-O-Neer", "8.9 mi", "55m", "16:23", OpenState.TIGHT, "TIGHT", "till 17:00"),
+                AheadLine("WATER", "Toaster House", "9.1 mi", "57m", "16:25", OpenState.UNKNOWN, "?", "no hours"),
+                AheadLine("FOOD WATER", "Datil Well Store", "33 mi", "3h 20m", "18:48", OpenState.OPEN, "OPEN", "till 20:00"),
+                AheadLine("LODGING", "Davila Ranch", "58 mi", "6h 5m", "21:33", OpenState.UNKNOWN, "?", "no hours"),
+            ),
         )
     }
 }
