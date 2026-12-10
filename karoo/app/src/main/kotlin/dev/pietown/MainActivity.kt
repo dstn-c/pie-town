@@ -8,7 +8,16 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import io.hammerhead.karooext.KarooSystemService
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.concurrent.thread
+import pietown.core.io.Catalog
+import pietown.core.io.CatalogRoute
 import pietown.core.model.PoiCategory
 import java.time.Instant
 import java.time.ZoneId
@@ -16,10 +25,17 @@ import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 
 /**
- * Status screen (opens from the Karoo app list): is a route file loaded, what's in it, and
- * where to push it. Plain Android views; nothing here needs a network.
+ * Status screen (opens from the Karoo app list): the active route, update status, and a
+ * route picker fed by the server's catalog. Plain Android views. Riding never needs any of
+ * this to be online; picking or updating a route does (Wi-Fi or the phone).
  */
 class MainActivity : Activity() {
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private lateinit var karoo: KarooSystemService
+    private lateinit var catalogBox: LinearLayout
+    private lateinit var catalogLine: TextView
+    private lateinit var choose: Button
 
     private lateinit var status: TextView
     private lateinit var updateLine: TextView
@@ -61,6 +77,22 @@ class MainActivity : Activity() {
                 isEnabled = false
             }
         }
+        catalogLine = TextView(this).apply {
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            setPadding(0, pad, 0, pad / 2)
+        }
+        catalogBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        choose = Button(this).apply {
+            text = "Choose a route"
+            setOnClickListener { showCatalog() }
+        }
+        val credit = TextView(this).apply {
+            text = "Stop data © OpenStreetMap contributors (ODbL), plus Pie Town edits."
+            setTextColor(Color.rgb(0x9a, 0xa7, 0xaf))
+            textSize = 13f
+            setPadding(0, pad, 0, 0)
+        }
         val column = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(pad, pad, pad, pad)
@@ -74,11 +106,74 @@ class MainActivity : Activity() {
             addView(updateLine)
             addView(reload)
             addView(check)
+            addView(catalogLine)
+            addView(choose)
+            addView(catalogBox)
+            addView(credit)
         }
         setContentView(ScrollView(this).apply {
             setBackgroundColor(Color.rgb(0x14, 0x19, 0x1D))
             addView(column)
         })
+        karoo = KarooSystemService(this)
+        karoo.connect { }
+    }
+
+    override fun onDestroy() {
+        scope.cancel()
+        karoo.disconnect()
+        super.onDestroy()
+    }
+
+    /** The catalog lives on the same server as the active route (or the default server). */
+    private fun catalogUrl(): String =
+        (RouteStore.state.value as? RouteState.Loaded)?.route?.updateUrl?.let { Catalog.urlFor(it) }
+            ?: RouteDownloader.DEFAULT_CATALOG
+
+    private fun showCatalog() {
+        choose.isEnabled = false
+        catalogLine.text = "Loading routes…"
+        catalogBox.removeAllViews()
+        scope.launch {
+            try {
+                val routes = withContext(Dispatchers.IO) { RouteDownloader.catalog(karoo, catalogUrl()) }
+                catalogLine.text = if (routes.isEmpty()) "No routes published yet." else "Routes (tap to download and follow):"
+                val active = (RouteStore.state.value as? RouteState.Loaded)?.route?.data?.routeId
+                for (r in routes) catalogBox.addView(routeButton(r, r.id == active))
+            } catch (e: Exception) {
+                catalogLine.text = "Couldn't load routes: ${e.message}. Needs Wi-Fi or the phone (Companion app)."
+            } finally {
+                choose.isEnabled = true
+            }
+        }
+    }
+
+    private fun routeButton(r: CatalogRoute, active: Boolean) = Button(this).apply {
+        val size = if (r.bytes >= 1024 * 1024) "%.1f MB".format(r.bytes / 1048576.0) else "${(r.bytes + 1023) / 1024} KB"
+        val miles = r.lastStopMile?.let { " · to mi $it" } ?: ""
+        text = (if (active) "✓ " else "") + "${r.name}\n${r.stops} stops$miles · v${r.version} · $size"
+        isAllCaps = false
+        setOnClickListener { install(r) }
+    }
+
+    private fun install(r: CatalogRoute) {
+        for (i in 0 until catalogBox.childCount) catalogBox.getChildAt(i).isEnabled = false
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    val manifest = RouteDownloader.manifest(karoo, r.updateUrl)
+                    RouteDownloader.install(applicationContext, karoo, r.updateUrl, manifest) { line ->
+                        runOnUiThread { catalogLine.text = line }
+                    }
+                }
+                catalogLine.text = "Now following ${r.name}. Updates come automatically."
+                catalogBox.removeAllViews()
+                load(force = true)
+            } catch (e: Exception) {
+                catalogLine.text = "Download failed: ${e.message}. Your current route is unchanged."
+                for (i in 0 until catalogBox.childCount) catalogBox.getChildAt(i).isEnabled = true
+            }
+        }
     }
 
     override fun onResume() {
@@ -123,13 +218,10 @@ class MainActivity : Activity() {
     private fun describe(s: RouteState): String = when (s) {
         is RouteState.Missing -> """
             |
-            |No route file yet.
+            |No route yet. Tap "Choose a route" below (needs Wi-Fi or the phone with the Companion app).
             |
-            |From a computer with the Karoo on USB:
-            |
-            |adb push tour-divide-2027.json ${s.path}
-            |
-            |Then tap Reload.
+            |Developers can also push a file over USB:
+            |adb push my-route.json ${s.path}
         """.trimMargin()
         is RouteState.Failed -> "\nCouldn't read ${s.path}:\n\n${s.message}"
         is RouteState.Loaded -> {
