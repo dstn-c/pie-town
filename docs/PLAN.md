@@ -235,6 +235,22 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
 - [ ] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
 
+## 5d. Later: other devices (parked 2026-12-10)
+
+Not started; after §5c is finished and field-tested.
+
+- **Phone app, iOS + Android from one codebase:** React Native with Expo (TypeScript). Reuses
+  tools/prep's matcher and stop building and the full `opening_hours` library (no "?" for the
+  4% the Karoo can't read). Loads a GPX, a Pie Town route, or one shared from Strava/RWGPS;
+  downloads squares + /fixes; works offline; phone GPS for position. Costs: Expo free plan (15
+  iOS + 15 Android cloud builds a month; Android can also build locally), Apple Developer
+  $99/yr, Google Play $25 once. Alternative: Kotlin Multiplatform reusing `karoo/core` (needs
+  java.time / Normalizer replaced; iOS wants a Mac).
+- **Garmin Connect IQ data field:** possible, but data fields can't read the loaded course, so
+  riders would pick their route on the Pie Town site and the field downloads its stops (like
+  the original route-file flow). Monkey C rewrite, tight memory.
+- **COROS DURA, Wahoo ELEMNT:** no on-device third-party apps; not possible today.
+
 ## 6. Route data JSON (draft schema)
 
 ```json
@@ -348,6 +364,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-10 | **Stops ahead field.** A second graphical field lists the next stops of every kind (a place serving several kinds is one row) with time until arrival, as many as fit | Riders plan beyond the next food and water ("another stop in 3 hours"); the Resupply field stays as it is |
 | 2026-12-10 | **Detours shown on the map, not navigated.** Stops ahead go on the Karoo map as pins with a line from the route; Pie Town doesn't switch navigation to a stop | Extensions can't load or restart a route, so switching to a stop would lose the route; staying on it lets the Karoo guide the rider back as usual. A "Navigate to" option (LaunchPinDrop) can come later |
 | 2026-12-10 | **Riders' fixes reach the Karoo as a small per-route feed, not rebuilt squares.** GET /fixes?cells=… returns stops people edited (or added) in those squares; the Karoo replaces the OSM versions, drops closed ones and adds the rest. Hours stay strings, read by the on-device parser (extended to 96% of OSM values) | Cheap on Workers Free (one indexed query, cached 5 min); no tile rebuild per fix; the last 4% of hours can get server spans later |
+| 2026-12-10 | **Other devices parked (§5d).** Phone app (Expo, iOS + Android from one codebase) and a Garmin Connect IQ field come after on-device matching is finished and ridden; COROS and Wahoo allow no on-device apps | Bigger wins first; the phone app would reuse tools/prep's TypeScript |
 
 ---
 
