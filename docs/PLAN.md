@@ -227,6 +227,8 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
   feed ResupplySummary; re-match on reroute (debounced); cache squares on the device.
   First version uses the website's stop-map squares (no riders' fixes, simple hours parser);
   update.bat writes squares.txt (squares with stops) and splits squares over 80 KB into pieces
+- [~] 3b. Map layer: pins for the next 20 stops (open state and ETA in the label) and a gold line
+  from the route to each stop more than 100 m off it; navigation stays on the route
 - [ ] 4. Regions screen: download whole states before a trip; refresh when online
 - [ ] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
@@ -342,6 +344,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-10 | **Match any Karoo route on the device; share stops, not routes.** The Karoo reads the navigated route's polyline, fetches stop data for the map squares it passes, and matches locally. Route files and the route list become optional | Riders use routes from anywhere; no route leaves the device (Strava's API Policy limits sharing/storing athletes' routes); battery cost is one match per route load |
 | 2026-12-10 | **First on-device stops come from the website's stop map.** The Karoo fetches `/tiles/v2/<square>.json`, keeps them a week, and builds stops with a Kotlin copy of the website's rules (tested to give the same stops). The Pie Town route file is only the fallback | Works now with no server changes; stop packs (riders' fixes, precomputed hours, small enough pieces) replace it later |
 | 2026-12-10 | **Stops ahead field.** A second graphical field lists the next stops of every kind (a place serving several kinds is one row) with time until arrival, as many as fit | Riders plan beyond the next food and water ("another stop in 3 hours"); the Resupply field stays as it is |
+| 2026-12-10 | **Detours shown on the map, not navigated.** Stops ahead go on the Karoo map as pins with a line from the route; Pie Town doesn't switch navigation to a stop | Extensions can't load or restart a route, so switching to a stop would lose the route; staying on it lets the Karoo guide the rider back as usual. A "Navigate to" option (LaunchPinDrop) can come later |
 
 ---
 

@@ -3,6 +3,7 @@
     displayName="@string/extension_name"
     icon="@drawable/ic_pietown_mark"
     id="pietown"
+    mapLayer="true"
     scansDevices="false">
 
     <!-- Next food and water ahead: miles, ETA, and whether it will be open on arrival.

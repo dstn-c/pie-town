@@ -281,8 +281,8 @@ class ResupplyTracker(
             private set
 
         const val TICK_MS = 15_000L
-        /** More than the tallest Stops ahead field can show. */
-        const val AHEAD_MAX = 12
+        /** Enough for the tallest Stops ahead field and the map pins. */
+        const val AHEAD_MAX = 20
         const val MOVING_MPS = 1.0
         /** Longer than the ETA engine's 45-minute pace window. */
         val KEEP: Duration = Duration.ofHours(2)

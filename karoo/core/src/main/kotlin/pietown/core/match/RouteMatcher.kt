@@ -20,6 +20,21 @@ class RouteLine(val points: List<LatLon>) {
         }
     }
     val lengthM: Double get() = cumDistM.last()
+
+    /** The point [alongM] metres from the start (clamped to the route). */
+    fun pointAt(alongM: Double): LatLon {
+        if (alongM <= 0) return points.first()
+        if (alongM >= lengthM) return points.last()
+        var lo = 0
+        var hi = cumDistM.size - 1
+        while (hi - lo > 1) {
+            val mid = (lo + hi) ushr 1
+            if (cumDistM[mid] <= alongM) lo = mid else hi = mid
+        }
+        val span = cumDistM[hi] - cumDistM[lo]
+        val t = if (span > 0) (alongM - cumDistM[lo]) / span else 0.0
+        return LatLon(points[lo].lat + t * (points[hi].lat - points[lo].lat), points[lo].lon + t * (points[hi].lon - points[lo].lon))
+    }
 }
 
 /** One time a route passes within the corridor of a point. */

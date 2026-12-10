@@ -33,4 +33,12 @@ class RouteMatcherTest {
         assertEquals(listOf("osm:node/1", "osm:node/1#p2"), got.map { it.id })
         assertTrue(got[1].routeMile > got[0].routeMile)
     }
+
+    @Test fun pointAtInterpolates() {
+        val route = RouteLine(listOf(LatLon(40.0, -105.0), LatLon(40.0, -104.9), LatLon(40.1, -104.9)))
+        val mid = route.pointAt(route.cumDistM[1] / 2)
+        assertTrue(abs(mid.lon + 104.95) < 1e-9 && mid.lat == 40.0)
+        assertEquals(route.points.last(), route.pointAt(1e9))
+        assertEquals(route.points.first(), route.pointAt(-5.0))
+    }
 }

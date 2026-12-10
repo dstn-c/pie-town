@@ -43,6 +43,15 @@ data class AheadLine(
     val state: OpenState,
     val stateLabel: String,
     val detail: String,
+    /** Where it is, for the map layer: id of the main POI (with any #suffix), position, route mile, detour. */
+    val poiId: String = "",
+    val lat: Double = 0.0,
+    val lon: Double = 0.0,
+    val routeM: Double = 0.0,
+    val detourM: Double = 0.0,
+    /** The main POI's category ("food", …) and name before trimming. */
+    val category: String = "",
+    val fullName: String = "",
 )
 
 /** Turns [ResupplyOutlook]s into display text (PLAN §4.4). Pure, so it is unit-tested on the JVM. */
@@ -94,6 +103,13 @@ object ResupplySummary {
                 state = l.state,
                 stateLabel = l.stateLabel,
                 detail = l.detail,
+                poiId = main.poi.id,
+                lat = main.poi.lat,
+                lon = main.poi.lon,
+                routeM = main.poi.routeM,
+                detourM = main.poi.detourM,
+                category = main.poi.category,
+                fullName = main.poi.name,
             )
         }
     }
