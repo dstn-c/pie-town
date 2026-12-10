@@ -8,6 +8,60 @@ package pietown.core.io
 class JsonException(message: String) : RuntimeException(message)
 
 object Json {
+    /**
+     * Writes a value produced by [parse] (Map, List, String, Number, Boolean, null) back to
+     * compact JSON. Whole numbers are written without a decimal point (route files hold
+     * epoch minutes and ids as integers).
+     */
+    fun write(value: Any?): String = StringBuilder().also { write(value, it) }.toString()
+
+    private fun write(v: Any?, out: StringBuilder) {
+        when (v) {
+            null -> out.append("null")
+            is String -> writeString(v, out)
+            is Boolean -> out.append(if (v) "true" else "false")
+            is Double -> out.append(if (v == Math.floor(v) && !v.isInfinite() && Math.abs(v) < 1e15) v.toLong().toString() else v.toString())
+            is Number -> out.append(v.toString())
+            is Map<*, *> -> {
+                out.append('{')
+                var first = true
+                for ((k, x) in v) {
+                    if (!first) out.append(',')
+                    first = false
+                    writeString(k.toString(), out)
+                    out.append(':')
+                    write(x, out)
+                }
+                out.append('}')
+            }
+            is List<*> -> {
+                out.append('[')
+                v.forEachIndexed { i, x ->
+                    if (i > 0) out.append(',')
+                    write(x, out)
+                }
+                out.append(']')
+            }
+            else -> throw IllegalArgumentException("can't write ${v.javaClass.simpleName} as JSON")
+        }
+    }
+
+    private fun writeString(s: String, out: StringBuilder) {
+        out.append('"')
+        for (c in s) {
+            when {
+                c == '"' -> out.append("\\\"")
+                c == '\\' -> out.append("\\\\")
+                c == '\n' -> out.append("\\n")
+                c == '\r' -> out.append("\\r")
+                c == '\t' -> out.append("\\t")
+                c < ' ' -> out.append("\\u").append(String.format("%04x", c.code))
+                else -> out.append(c)
+            }
+        }
+        out.append('"')
+    }
+
     fun parse(text: String): Any? {
         val p = Parser(text)
         p.skipWs()

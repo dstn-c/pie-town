@@ -18,6 +18,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import pietown.core.io.RouteCatalog
+import pietown.core.io.RouteChanges
 import pietown.core.io.RouteManifest
 import pietown.core.io.RouteUpdates
 import pietown.core.io.UpdateDecision
@@ -88,6 +89,8 @@ class RouteUpdater(
                 UpdateDecision.UpToDate -> report("Up to date: device v${current.version}, server v${manifest.version}")
                 is UpdateDecision.Ignore -> report("Ignored: ${d.reason}")
                 is UpdateDecision.Download -> {
+                    // Big file: first try just the changes since our version (fits the phone link).
+                    if (!d.small && tryChanges(manifestUrl, loaded, manifest)) return@withLock
                     val kb = (manifest.bytes + 1023) / 1024
                     report("Downloading v${manifest.version} ($kb KB, ${if (d.small) "Wi-Fi or phone" else "Wi-Fi"})…", busy = true)
                     val dir = RouteStore.routesDir(context)
@@ -110,6 +113,35 @@ class RouteUpdater(
         } catch (e: Exception) {
             Timber.w(e, "Update check failed")
             report("Check failed: ${e.message ?: e.javaClass.simpleName}")
+        }
+    }
+
+    /**
+     * Fetch `changes?since=<our version>` and apply it to the current file. Returns false (use the
+     * full file) if the server has no change feed (404, e.g. a static host), our version is too
+     * old (410), the changes are too big for the phone link (413), or anything doesn't check out.
+     */
+    private suspend fun tryChanges(manifestUrl: String, loaded: RouteState.Loaded, manifest: RouteManifest): Boolean {
+        val current = loaded.route.data
+        val url = java.net.URI(manifestUrl).resolve("changes?since=${current.version}").toString()
+        report("Fetching changes v${current.version} → v${manifest.version}…", busy = true)
+        return try {
+            val changes = RouteChanges.parse(String(karooGet(url), Charsets.UTF_8))
+            if (changes.upToDate || changes.to != manifest.version) return false
+            val merged = RouteChanges.apply(File(loaded.path).readText(), changes)
+            val dir = RouteStore.routesDir(context)
+            val name = RouteManifest.fileName(changes.routeId, changes.to)
+            val tmp = File(dir, "$name.tmp")
+            tmp.writeText(merged)
+            val target = File(dir, name)
+            if (!tmp.renameTo(target)) error("couldn't save $name")
+            prune(dir, changes.routeId)
+            RouteStore.refresh(context)
+            report("Updated: v${current.version} → v${changes.to} (${changes.upsert.size} changed, ${changes.remove.size} removed)")
+            true
+        } catch (e: Exception) {
+            Timber.i("Changes not used (${e.message}); falling back to the full file")
+            false
         }
     }
 

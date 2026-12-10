@@ -149,7 +149,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 - [ ] `GET /status?route=&since=` — changed store status since timestamp
 - [ ] `GET /routes/:id` — full route data JSON
 - [ ] Stop store keyed by stop id (`osm:node/…`, `gpx:…`), not by route: hours, notes, closed flag, rider reports, versioned
-- [ ] `GET /stops?bbox=…` (or tiles) and `GET /stops/changes?since=<version>&ids=…|bbox=…` for small deltas
+- [ ] `GET /stops?bbox=…` (or tiles) and `GET /stops/changes?since=<version>&ids=…|bbox=…` for small deltas — per-route `GET /<route>/changes?since=N` done (PR #23); per-area version waits for on-device matching
 - [~] Admin: edit store hours / notes, mark closed, review flagged reports — edit / closed / history / publish built (PR #23); flagged reports wait for device events
 
 ### 5.4 Tracker ingestion
@@ -222,6 +222,7 @@ Goal: automatic updates from riders ahead + tracker feeds.
 | 2026-12-09 | Hosting live: Cloudflare Pages project `pie-town-routes` (https://pie-town-routes.pages.dev), deployed with `npx wrangler pages deploy <site> --project-name pie-town-routes` (production branch `main`). End-to-end update tested on a Karoo 3: fc-steamboat v2 → v3 published, found, downloaded, verified and switched to from the status screen. Headers as designed (`latest.json` no-cache; versioned files immutable) | v0/v1 delivery path works on real hardware |
 | 2026-12-09 | Server v2 starts as Pages Functions + D1 on the same project as the route files (`pie-town-routes`): public `/<route>/latest.json` and versioned files are rebuilt from D1 on Publish (same URLs, Karoo unchanged); `/admin` + `/api` behind Cloudflare Access, and the API also verifies the Access JWT (unconfigured = locked). Hours entered in the admin must be clean opening_hours syntax (any opening_hours.js warning is an error; the prettified value is offered). Hours spans are computed zone-free (`expandOneZoned`) so Workers (UTC) match the prep tool exactly; sun-relative hours publish as unknown on the server | One deploy, no CORS, no change on the device; strictness because opening_hours.js silently misreads loose input ("7 till 7" → "7-7") |
 | 2026-12-09 | Server live on `pie-town-routes.pages.dev` (D1 `pie-town`, Access team `fancy-feather-090b`, app "Pie Town admin": `/admin` + `/api`, Allow policy on the owner's email, Cloudflare login). First edit → Publish (v4) → Karoo downloaded it. Deploys need `--branch main` (`server/deploy.bat`); route loads via `server/seed.bat`. Prep now skips dispersed campsites (bare unnamed `tourism=camp_site`) | v2 admin loop works end to end on real hardware |
+| 2026-12-09 | Change feed: the server records each published POI entry and the version it last changed in; `GET /<route>/changes?since=N` returns changed entries + removed ids + the latest header and POI count (410 before tracking began, 413 over 90 kB). The Karoo tries it before a big download, applies it to its file (count + parse checked) and saves the new version. Tour Divide test: 3 edits = 1.6 kB vs 518 kB; merged file identical to the full one | Mid-route updates over the phone link (karoo-ext `MakeHttpRequest`, ≤ 100 kB) without Wi-Fi |
 
 ---
 
