@@ -120,9 +120,12 @@ object RouteMatcher {
         return out
     }
 
-    /** Quarter-degree squares within [corridorM] of the route (sampled every ≤ 1 km), like the website. */
+    /**
+     * Quarter-degree squares within [corridorM] of the route (sampled every ≤ 1 km), like the
+     * website, in the order the route reaches them.
+     */
     fun cellsNear(route: RouteLine, corridorM: Double = CORRIDOR_M, deg: Double = 0.25): Set<String> {
-        val out = HashSet<String>()
+        val out = LinkedHashSet<String>()
         fun around(lat: Double, lon: Double) {
             val dLat = corridorM / Geo.M_PER_DEG_LAT
             val dLon = corridorM / (Geo.M_PER_DEG_LAT * max(0.01, cos(lat * Geo.RAD)))

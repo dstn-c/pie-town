@@ -9,6 +9,7 @@ call npx wrangler d1 migrations apply pie-town --remote
 if errorlevel 1 (echo Migrations failed; not deploying. & pause & exit /b 1)
 echo.
 echo === Deploy
+call node scripts\squares-list.mjs
 call npx wrangler pages deploy --branch main
 echo.
 pause

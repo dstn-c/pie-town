@@ -88,6 +88,9 @@ const index: TileIndex = {
 };
 for (const [c, list] of cells) if (!(c in index.cells)) index.cells[c] = list.length;
 await writeFile(join(outDir, "index.json"), JSON.stringify(index));
+// For the Karoo (its downloads are capped at 100 KB; index.json is bigger): when the tiles were
+// built, then the squares that have stops. Squares not listed have nothing to download.
+await writeFile(join(outDir, "squares.txt"), `${index.builtAt}\n${Object.keys(index.cells).filter((c) => index.cells[c] > 0).join(",")}\n`);
 const biggest = Math.max(...[...cells.values()].map((l) => JSON.stringify(l).length));
 console.log(
   `${byKey.size} stops in ${cells.size} tiles (${Object.keys(index.cells).length} cells covered), ` +
