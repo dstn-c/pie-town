@@ -223,8 +223,10 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
   against the TS output)
 - [ ] 2. Stop packs: per-square stop data with riders' fixes and opening times worked out
   (open/unknown spans for the coming weeks), plus a per-square change feed
-- [ ] 3. Extension: on a new navigated route, fetch the squares it passes (phone or Wi-Fi), match,
-  feed ResupplySummary; re-match on reroute (debounced); cache squares on the device
+- [~] 3. Extension: on a new navigated route, fetch the squares it passes (phone or Wi-Fi), match,
+  feed ResupplySummary; re-match on reroute (debounced); cache squares on the device.
+  First version uses the website's stop-map squares as-is (no riders' fixes, simple hours
+  parser, the 21 city squares over 100 KB can't be fetched)
 - [ ] 4. Regions screen: download whole states before a trip; refresh when online
 - [ ] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
@@ -338,6 +340,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-09 | **Auto-publish:** an hourly cron Worker (`pie-town-cron`) calls `POST /internal/autopublish` (shared `CRON_SECRET`) one step per request (prepare a batch or publish), up to 45 steps a run; a route is due after 30 quiet minutes (`routes.changed_at`, set by a trigger). Pages Functions have no cron, and one request per step keeps each under 10 ms CPU | Fixes reach Karoos within about an hour without anyone pressing Publish; a moderator's editing session still goes out as one version |
 | 2026-12-10 | **Security review fixes:** Origin check on moderator writes (Access is cookie-based, so /api was CSRF-able); rider routes never auto-published before their first manual publish; per-rider daily budgets; agreement only between accounts 3+ days old and never for closing; static files excluded from Functions (`_routes.json`); counts stored at publish for /catalog; security headers on every page | An independent review found these; the CSRF one could have put fake stops on routes via a moderator's browser |
 | 2026-12-10 | **Match any Karoo route on the device; share stops, not routes.** The Karoo reads the navigated route's polyline, fetches stop data for the map squares it passes, and matches locally. Route files and the route list become optional | Riders use routes from anywhere; no route leaves the device (Strava's API Policy limits sharing/storing athletes' routes); battery cost is one match per route load |
+| 2026-12-10 | **First on-device stops come from the website's stop map.** The Karoo fetches `/tiles/v2/<square>.json`, keeps them a week, and builds stops with a Kotlin copy of the website's rules (tested to give the same stops). The Pie Town route file is only the fallback | Works now with no server changes; stop packs (riders' fixes, precomputed hours, small enough pieces) replace it later |
 
 ---
 

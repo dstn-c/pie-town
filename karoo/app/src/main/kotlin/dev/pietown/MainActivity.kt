@@ -203,6 +203,16 @@ class MainActivity : Activity() {
             "Navigated route: ${i.name ?: "unnamed"}\n" +
                 "%,d points · %.1f km%s%s\n".format(i.points, i.lineKm, karoo, if (i.reversed) " · reversed" else "") +
                 "${i.squares} map squares · received $t (#${i.changes})"
+        } + "\n" + when (val st = NavigatedStops.state.value) {
+            NavigatedStops.State.NoLine -> "Stops: waiting for a navigated route"
+            is NavigatedStops.State.Finding -> "Stops: finding… ${st.done}/${st.total} squares"
+            is NavigatedStops.State.Ready -> {
+                val byCat = st.pois.groupingBy { it.category }.eachCount()
+                "Stops: ${st.pois.size} (food ${byCat["food"] ?: 0}, water ${byCat["water"] ?: 0}, " +
+                    "lodging ${byCat["lodging"] ?: 0}, bike ${byCat["bike"] ?: 0})" +
+                    (if (st.missing > 0) " · ${st.missing} squares not downloaded" else "") +
+                    (if (st.stale > 0) " · ${st.stale} out of date" else "")
+            }
         }
     }
 

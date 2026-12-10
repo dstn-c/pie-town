@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Pie Town mark from the website (server/public/img/mark.svg): a pie with a slice
+     lifted out. The crimp dots are drawn as small circles (vectors have no dash pattern). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:fillColor="#FFE0A800"
+        android:strokeColor="#FFA4520F"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:pathData="M30,34 L51.19,22.73 A24,24 0,1 1,37.42 11.17 Z" />
+    <path
+        android:fillColor="#FFE0A800"
+        android:strokeColor="#FFA4520F"
+        android:strokeWidth="3"
+        android:strokeLineJoin="round"
+        android:pathData="M34.5,28.64 L41.92,5.81 A24,24 0,0 1,55.69 17.37 Z" />
+    <path
+        android:fillColor="#FFA4520F"
+        android:pathData="M47.73,25.66a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM49.05,29.74a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM49.50,34.01a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM49.05,38.28a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM47.72,42.36a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM45.57,46.08a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM42.69,49.26a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM39.21,51.78a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM35.29,53.51a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM31.09,54.39a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM26.79,54.38a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM22.60,53.47a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM18.68,51.71a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM15.22,49.18a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM12.36,45.98a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM10.23,42.25a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM8.93,38.16a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM8.50,33.89a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM8.97,29.62a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM10.32,25.55a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM12.49,21.85a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM15.38,18.68a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM18.87,16.18a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM22.81,14.46a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM27.01,13.60a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM31.30,13.63a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM41.18,9.63a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM44.97,11.65a1,1 0,1 0,2 0a1,1 0,1 0,-2 0ZM48.26,14.41a1,1 0,1 0,2 0a1,1 0,1 0,-2 0Z" />
+    <path
+        android:strokeColor="#FFA4520F"
+        android:strokeWidth="2.4"
+        android:strokeLineCap="round"
+        android:pathData="M22,30 L26,26 M21,40 L25,36 M30,42 L34,38" />
+</vector>

@@ -20,6 +20,7 @@ import pietown.core.eta.PaceSource
 import pietown.core.eta.PositionSample
 import pietown.core.eta.RouteDistanceTracker
 import pietown.core.hours.IntervalHoursEvaluator
+import pietown.core.hours.SimpleHoursEvaluator
 import pietown.core.model.PoiCategory
 import pietown.core.status.CategorySummary
 import pietown.core.status.ResupplyPlanner
@@ -54,8 +55,9 @@ sealed interface ResupplyUi {
  * recent position samples, and every [TICK_MS] recomputes the food and water outlook with
  * the :core planner. Everything runs on the device; no network.
  *
- * Position = Karoo route distance − DISTANCE_TO_DESTINATION (the route loaded on the Karoo
- * must be the one the route file was built from). Off route, the last value is held.
+ * Stops come from the route the Karoo is navigating ([NavigatedStops]); a Pie Town route file
+ * is the fallback, and then the route loaded on the Karoo must be the one the file was built from.
+ * Position = Karoo route distance − DISTANCE_TO_DESTINATION. Off route, the last value is held.
  * Elevation for pace uses Karoo's cumulative ELEVATION_GAIN, which is what the ETA engine's
  * climbing correction needs (gain only; descents aren't credited).
  */
@@ -98,6 +100,9 @@ class ResupplyTracker(
         }
         jobs += scope.launch {
             RouteStore.state.collect { recompute() }
+        }
+        jobs += scope.launch {
+            NavigatedStops.state.collect { recompute() }
         }
         jobs += scope.launch {
             while (true) {
@@ -154,20 +159,41 @@ class ResupplyTracker(
 
     @Synchronized
     private fun recompute() {
-        val route = when (val st = RouteStore.state.value) {
-            is RouteState.Missing -> { _ui.value = ResupplyUi.NoRouteFile("No route file"); return }
-            is RouteState.Failed -> { _ui.value = ResupplyUi.NoRouteFile("Route file error"); return }
-            is RouteState.Loaded -> st.route
+        // Stops for the route the Karoo is navigating (PLAN §5c). The Pie Town route file is the
+        // fallback while the Karoo hasn't handed over a route line.
+        val navigated = NavigatedStops.state.value
+        val pois: List<pietown.core.model.RoutePoi>
+        val evaluator: StatusEvaluator
+        val label: String
+        when {
+            navigated is NavigatedStops.State.Ready -> {
+                pois = navigated.pois
+                evaluator = StatusEvaluator(SimpleHoursEvaluator())
+                label = "Karoo route"
+            }
+            navigated is NavigatedStops.State.Finding -> {
+                _ui.value = ResupplyUi.NoRouteFile("Finding stops… ${navigated.done}/${navigated.total}")
+                return
+            }
+            else -> when (val st = RouteStore.state.value) {
+                is RouteState.Missing -> { _ui.value = ResupplyUi.NoRouteFile("No route"); return }
+                is RouteState.Failed -> { _ui.value = ResupplyUi.NoRouteFile("Route file error"); return }
+                is RouteState.Loaded -> {
+                    pois = st.route.data.pois
+                    evaluator = StatusEvaluator(IntervalHoursEvaluator(st.route.hours), hoursKey = { it.id })
+                    label = st.route.data.routeId
+                }
+            }
         }
         val along = distance.lastDistanceM
         if (routeDistanceM == null || along == null) {
-            _ui.value = ResupplyUi.NotNavigating(route.data.routeId)
+            _ui.value = ResupplyUi.NotNavigating(label)
             return
         }
         val now = Instant.now()
         val pace = engine.estimatePace(synchronized(samples) { samples.toList() })
-        val planner = ResupplyPlanner(engine, StatusEvaluator(IntervalHoursEvaluator(route.hours), hoursKey = { it.id }))
-        val statuses = planner.upcoming(route.data.pois, now, along, pace, profile)
+        val planner = ResupplyPlanner(engine, evaluator)
+        val statuses = planner.upcoming(pois, now, along, pace, profile)
         val zone = ZoneId.systemDefault()
         val local = ZonedDateTime.ofInstant(now, zone)
         val units = imperial

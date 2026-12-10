@@ -27,6 +27,7 @@ class PieTownExtension : KarooExtension("pietown", "0.1.0") {
         karoo = KarooSystemService(this)
         tracker = ResupplyTracker(applicationContext, karoo, scope)
         scope.launch { RouteStore.refresh(applicationContext) }
+        NavigatedStops.start(applicationContext, karoo, scope)
         tracker.start()
         updater = RouteUpdater(applicationContext, karoo, scope)
         updater.start()
@@ -35,6 +36,7 @@ class PieTownExtension : KarooExtension("pietown", "0.1.0") {
 
     override fun onDestroy() {
         tracker.stop()
+        NavigatedStops.stop()
         updater.stop()
         scope.cancel()
         karoo.disconnect()
