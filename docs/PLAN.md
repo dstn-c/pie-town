@@ -179,8 +179,8 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 - [x] OpenStreetMap attribution on the Karoo screen, admin page and site ("© OpenStreetMap contributors", ODbL)
 
 ### Phase 2 — Stops by map area; add a route from a GPX
-- [ ] Regional stop store from Geofabrik extracts, published as map tiles (one small file per area)
-- [ ] Corridor matching in the browser (port of the prep tool's TypeScript), so a route can be added from just a GPX
+- [x] Regional stop store from Geofabrik extracts, published as map tiles (one small file per area): `npm run tiles` / `tiles.bat` → `server/public/tiles/v1` (Tour Divide states: 71k stops, 1,144 half-degree tiles, 11 MB)
+- [x] Corridor matching in the browser (the prep tool's own TypeScript, bundled to `admin/match.js`), so a route can be added from just a GPX: **+ Add route** on the admin page (Tour Divide: same 943 OSM stops as the CLI, 0.8 s)
 - [ ] On-device matching on `routePolyline` (see §4) uses the same tiles
 
 ### Phase 3 — Public sign-in and "Add a route"
@@ -256,6 +256,7 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 | 2026-12-09 | Correction: the Karoo's Wi-Fi was off for every update test (fc-steamboat v2 → v5), so manifest checks and small route files (11–16 kB) already worked over the phone via the Hammerhead Companion app (karoo-ext `MakeHttpRequest` BT path). Large files (Tour Divide, 518 kB) use the app's own HTTP client and need Wi-Fi; off Wi-Fi only the change feed can update them | Phone path verified on hardware |
 | 2026-12-09 | **Product direction: a public, crowdsourced route workspace.** The admin page grows into a site where anyone signs in (Strava first), adds a route, and edits shared stops; edits help every route through those stops. Phases: catalog → stops by map area + browser matching → public sign-in + add route → shared edits with history, suggestions and moderation (§5b). Pie Town credits OpenStreetMap and shared stop data stays under its open license (ODbL) | Riders plan their own routes; one rider's phone call or note should help everyone passing that stop |
 | 2026-12-09 | **Route files over the phone come in ≤ 90 kB byte ranges** (`?offset=&length=` on versioned files), stitched and verified by size + SHA-256 on the Karoo. All Karoo HTTP goes through karoo-ext; the Wi-Fi-only app HTTP client path is gone. The catalog lives at `/catalog` on the same host as a route's `updateUrl` | karoo-ext caps bodies at ~100 kB, riders are usually on the phone link, and versioned files are immutable so ranges are safe |
+| 2026-12-09 | **Stop map = static half-degree JSON tiles on Pages; matching runs in the browser** with the prep tool's code (esbuild bundle), not on the server. Routes are saved via `POST /api/routes` + chunked `/import` (json_each, one statement per table). New stops are inserted, existing ones untouched (shared edits win). Tiles are built on the PC and deployed, not committed | Workers Free has 10 ms CPU; static files cost nothing and cache well; one code path (build.ts) for CLI and web keeps results identical |
 
 ---
 
