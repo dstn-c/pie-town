@@ -27,6 +27,11 @@
             android:name=".StopsActivity"
             android:exported="false" />
 
+        <!-- Regions: download whole states before a trip. Opens from the status screen. -->
+        <activity
+            android:name=".RegionsActivity"
+            android:exported="false" />
+
         <!-- The extension itself: Karoo discovers it through this intent filter. -->
         <service
             android:name=".PieTownExtension"
