@@ -195,6 +195,14 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun positionLine(): String {
+        val p = ResupplyTracker.position ?: return "Position: not yet"
+        fun km(m: Double?) = m?.let { "%.1f km".format(it / 1000) } ?: "–"
+        val way = if (p.rejoinPathM != null) "way back ${km(p.rejoinPathM)} to ${km(p.rejoinAlongM)}" else "no way back"
+        val from = p.countFromM?.let { " · counting from ${km(it)} + ${km(p.extraM)}" } ?: ""
+        return "Position: ${km(p.toGoM)} to go of ${km(p.routeM)} · on route ${p.onRoute ?: "?"} · $way$from"
+    }
+
     private fun showLine() {
         val i = NavigatedLine.info.value
         lineInfo.text = if (i == null) "Navigated route: none received" else {
@@ -203,7 +211,7 @@ class MainActivity : Activity() {
             "Navigated route: ${i.name ?: "unnamed"}\n" +
                 "%,d points · %.1f km%s%s\n".format(i.points, i.lineKm, karoo, if (i.reversed) " · reversed" else "") +
                 "${i.squares} map squares · received $t (#${i.changes})"
-        } + "\n" + when (val st = NavigatedStops.state.value) {
+        } + "\n" + positionLine() + "\n" + when (val st = NavigatedStops.state.value) {
             NavigatedStops.State.NoLine -> "Stops: waiting for a navigated route"
             is NavigatedStops.State.Finding -> "Stops: finding… ${st.done}/${st.total} squares"
             is NavigatedStops.State.Ready -> {

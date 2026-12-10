@@ -218,8 +218,21 @@ class ResupplyTracker(
             }
         }
         // Not on the route: count from where the way back meets it, plus the way back itself.
-        val rejoinAt = rejoinAlongM
-        val extraM = if (rejoinAt != null) rejoinPathM ?: 0.0 else 0.0
+        val total = routeDistanceM
+        val toGo = toGoM
+        val rejoinAt: Double?
+        val extraM: Double
+        if (distance.lastDistanceM == null && total != null && toGo != null && toGo > total + 50) {
+            // Not at the route yet this ride, and the Karoo counts the ride to its start in the
+            // distance to go: start at mile 0, every stop that much further. (The Karoo's way back
+            // may join the route past its first stops; riders want to see those too.)
+            rejoinAt = 0.0
+            extraM = toGo - total
+        } else {
+            rejoinAt = rejoinAlongM
+            extraM = if (rejoinAt != null) rejoinPathM ?: 0.0 else 0.0
+        }
+        position = Position(total, toGo, onRouteFlag, rejoinAlongM, rejoinPathM, rejoinAt, extraM)
         val along = rejoinAt ?: distance.lastDistanceM
         if (routeDistanceM == null || along == null) {
             // Navigating, but not on the route yet and no way back from the Karoo.
@@ -251,7 +264,18 @@ class ResupplyTracker(
         )
     }
 
-    private companion object {
+    /** What the Karoo reported and what Pie Town made of it, for the status screen. */
+    data class Position(
+        val routeM: Double?, val toGoM: Double?, val onRoute: Boolean?,
+        val rejoinAlongM: Double?, val rejoinPathM: Double?,
+        /** Where Pie Town counts from when not on the route, and the extra distance to get there. */
+        val countFromM: Double?, val extraM: Double,
+    )
+
+    companion object {
+        @Volatile var position: Position? = null
+            private set
+
         const val TICK_MS = 15_000L
         /** More than the tallest Stops ahead field can show. */
         const val AHEAD_MAX = 12
