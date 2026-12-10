@@ -162,3 +162,25 @@ test("changesBody is valid JSON with entries embedded as-is", async () => {
   assert.equal(d.count, 2);
   assert.deepEqual(d.hoursWindow, [1, 2]);
 });
+
+import { importStop, RESERVED_IDS, ROUTE_ID } from "../src/imports.ts";
+
+test("importStop validates route-file POIs from the browser", () => {
+  const ok = { id: "osm:node/42#p2", name: " Pie Town Café ", category: "food", lat: 34.3, lon: -108.1, tz: "America/Denver", hours: "Th-Su 08:00-16:00", notes: null, routeMile: 2290.5, detourM: 12 };
+  const r = importStop(ok) as any;
+  assert.equal(r.stopId, "osm:node/42");
+  assert.equal(r.poiId, "osm:node/42#p2");
+  assert.equal(r.name, "Pie Town Café");
+  assert.match(importStop({ ...ok, id: "x'); DROP TABLE stops;--" }) as string, /bad id/);
+  assert.match(importStop({ ...ok, category: "bar" }) as string, /category/);
+  assert.match(importStop({ ...ok, lat: 91 }) as string, /position/);
+  assert.match(importStop({ ...ok, tz: "../etc" }) as string, /time zone/);
+  assert.match(importStop({ ...ok, hours: "x".repeat(501) }) as string, /hours/);
+  assert.equal((importStop({ ...ok, id: "gpx:lone-spring", hours: "" }) as any).hours, null);
+});
+
+test("route ids", () => {
+  assert.ok(ROUTE_ID.test("gdmbr-2027"));
+  assert.ok(!ROUTE_ID.test("Tour Divide"));
+  assert.ok(RESERVED_IDS.has("tiles") && RESERVED_IDS.has("admin"));
+});

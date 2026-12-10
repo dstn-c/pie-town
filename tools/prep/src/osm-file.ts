@@ -11,8 +11,9 @@ import { createReadStream } from "node:fs";
 import { createInterface } from "node:readline";
 import type { LatLon } from "./geo.ts";
 import type { OsmElement } from "./overpass.ts";
-import { SegmentIndex } from "./route.ts";
+import type { SegmentIndex } from "./route.ts";
 import { hasPoiTag } from "./tags.ts";
+import { nearRoute } from "./tiles.ts";
 
 type Position = [number, number, ...number[]];
 type Geometry =
@@ -122,9 +123,4 @@ export async function loadOsmFiles(
     reports.push(report);
   }
   return { elements: [...byKey.values()], reports };
-}
-
-function nearRoute(index: SegmentIndex, p: LatLon, radiusM: number): boolean {
-  if (index.candidates(p, radiusM).length === 0) return false; // fast reject: no route cell nearby
-  return index.snap(p, radiusM, 0).length > 0;
 }

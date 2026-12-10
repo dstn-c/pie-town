@@ -44,3 +44,7 @@ code { background:#0e1214; padding:0 .25rem; border-radius:3px; }
 }
 .attribution { padding:0 1rem 1.5rem; }
 .attribution a { color:var(--dim); }
+.dlg { background:var(--panel); color:var(--text); border:1px solid var(--line); border-radius:10px; padding:1rem 1.1rem; width:min(34rem, 94vw); }
+.dlg::backdrop { background:rgba(0,0,0,.6); }
+.dlg p { margin:.5rem 0 0; }
+.preview.ok { color:#9be7b0; }

@@ -11,7 +11,9 @@
     "prep": "node --experimental-strip-types --no-warnings src/cli.ts",
     "extract": "node --experimental-strip-types --no-warnings src/osm-extract.ts",
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "tiles": "node --experimental-strip-types --no-warnings src/tiles-cli.ts",
+    "bundle": "esbuild src/browser.ts --bundle --format=esm --minify --target=es2020 --legal-comments=inline --outfile=../../server/public/admin/match.js"
   },
   "dependencies": {
     "@photostructure/tz-lookup": "^11.0.0",
@@ -19,6 +21,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "esbuild": "^0.25.12",
     "typescript": "^5.8.0"
   }
 }

@@ -81,7 +81,24 @@ Access's signed token itself (`src/access.ts`), so a misconfigured Access app ca
   CPU per request even for the Tour Divide. Right after loading a route, Publish first shows
   "Preparing n/N…" while it fills in the missing entries a few at a time (~2 s for the Tour
   Divide). The 5 newest versions of each route are kept.
-- Add a route: build it with the prep tool, then `npm run seed -- <file> --remote`.
+- **+ Add route**: pick a GPX; the page finds the stops from the stop map (below) in your
+  browser, then saves the route and its stops. Stops other routes already have keep their
+  edits, so hours added for one route help every route through that town. Then **Publish**
+  and the route appears in the Karoo's route list. (The prep tool + `seed.bat` still works,
+  e.g. to merge a community GPX of POIs.)
+
+## Stop map (tiles)
+
+"Add route" reads `public/tiles/v1/`: the OpenStreetMap extracts cut into half-degree cells
+(one small JSON file each, ~11 MB in all for the Tour Divide states, cached by Cloudflare).
+They're generated on your PC and uploaded with each deploy, not kept in git:
+
+1. `run-extract.bat` (or `npm run extract` in tools/prep) for fresh OSM data, any regions.
+2. **`tiles.bat`**: writes `public/tiles` from those extracts.
+3. **`update.bat`** deploys them.
+
+A route that leaves the extracted regions gets a warning ("outside the stop map"). Coverage is
+approximate at region edges (a whole cell counts as covered if the extract reaches into it).
 
 ## Change feed
 
@@ -90,7 +107,7 @@ Publish records which stop entries changed in each version. A Karoo on version N
 1.6 KB vs 518 KB for the full file), applies them, and has exactly the new version. Answers:
 `410` if N predates change tracking (first publish after this feature is the baseline) and
 `413` if the changes exceed 90 KB (e.g. new race dates change every stop's hours); in both
-cases the Karoo falls back to the full file over Wi-Fi.
+cases the Karoo falls back to the full file, downloaded in ≤ 90 kB pieces (works over the phone).
 
 ## Updating the server
 
