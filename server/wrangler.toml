@@ -9,7 +9,7 @@ compatibility_flags = ["nodejs_compat"]
 binding = "DB"
 database_name = "pie-town"
 # Filled in after `npx wrangler d1 create pie-town` (see README.md).
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "6ecaf01e-28a3-480e-bddd-b2cb7545b5bb"
 migrations_dir = "migrations"
 
 [vars]
