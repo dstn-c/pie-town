@@ -14,6 +14,8 @@ data class CatalogRoute(
     val lastStopMile: Int?,
     val raceStart: String?,
     val raceDays: Int?,
+    /** Rider who added it (null = added by Pie Town). */
+    val addedBy: String? = null,
 )
 
 object Catalog {
@@ -37,6 +39,7 @@ object Catalog {
                 lastStopMile = (o["lastStopMile"] as? Double)?.toInt(),
                 raceStart = o["raceStart"] as? String,
                 raceDays = (o["raceDays"] as? Double)?.toInt(),
+                addedBy = (o["addedBy"] as? String)?.take(60),
             )
         }
     }

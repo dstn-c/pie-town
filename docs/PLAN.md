@@ -184,8 +184,12 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 - [ ] On-device matching on `routePolyline` (see §4) uses the same tiles
 
 ### Phase 3 — Public sign-in and "Add a route"
-- [ ] Contributor accounts in the app (Strava OAuth first: list routes + GPX export; RideWithGPS; email). Cloudflare Access stays as the moderator login (its free plan stops at 50 users)
-- [ ] "Add a route": from Strava / RideWithGPS / GPX upload → stops found → route gets its own update URL and catalog entry
+- [~] Contributor accounts in the app (Strava OAuth first: list routes + GPX export; RideWithGPS; email). Cloudflare Access stays as the moderator login (its free plan stops at 50 users)
+  - [x] Strava sign-in (`/auth/strava/*`), sessions, encrypted tokens, sign out, delete account (disconnects Strava, deletes their routes)
+  - [ ] Strava app capacity: new apps allow only the owner until Strava approves more athletes
+  - [ ] RideWithGPS sign-in (needs their API approval); email sign-in (needs an email sender)
+- [x] "Add a route": from Strava or GPX upload on **/my/** → stops found in the browser → server rebuilds each stop from the stop map (riders can't inject stop data) → published with its own update URL and catalog entry (`addedBy`). Limits: 20 routes/rider, 4,000 stops/route
+- [ ] Strava deauthorization webhook (delete a rider's routes when they disconnect from Strava's side)
 
 ### Phase 4 — Shared edits and moderation
 - [ ] Edits attributed, in history, one-click revert; Turnstile + rate limits on public endpoints
@@ -256,7 +260,8 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 | 2026-12-09 | Correction: the Karoo's Wi-Fi was off for every update test (fc-steamboat v2 → v5), so manifest checks and small route files (11–16 kB) already worked over the phone via the Hammerhead Companion app (karoo-ext `MakeHttpRequest` BT path). Large files (Tour Divide, 518 kB) use the app's own HTTP client and need Wi-Fi; off Wi-Fi only the change feed can update them | Phone path verified on hardware |
 | 2026-12-09 | **Product direction: a public, crowdsourced route workspace.** The admin page grows into a site where anyone signs in (Strava first), adds a route, and edits shared stops; edits help every route through those stops. Phases: catalog → stops by map area + browser matching → public sign-in + add route → shared edits with history, suggestions and moderation (§5b). Pie Town credits OpenStreetMap and shared stop data stays under its open license (ODbL) | Riders plan their own routes; one rider's phone call or note should help everyone passing that stop |
 | 2026-12-09 | **Route files over the phone come in ≤ 90 kB byte ranges** (`?offset=&length=` on versioned files), stitched and verified by size + SHA-256 on the Karoo. All Karoo HTTP goes through karoo-ext; the Wi-Fi-only app HTTP client path is gone. The catalog lives at `/catalog` on the same host as a route's `updateUrl` | karoo-ext caps bodies at ~100 kB, riders are usually on the phone link, and versioned files are immutable so ranges are safe |
-| 2026-12-09 | **Stop map = static half-degree JSON tiles on Pages; matching runs in the browser** with the prep tool's code (esbuild bundle), not on the server. Routes are saved via `POST /api/routes` + chunked `/import` (json_each, one statement per table). New stops are inserted, existing ones untouched (shared edits win). Tiles are built on the PC and deployed, not committed | Workers Free has 10 ms CPU; static files cost nothing and cache well; one code path (build.ts) for CLI and web keeps results identical |
+| 2026-12-09 | **Stop map = static JSON tiles on Pages; matching runs in the browser** with the prep tool's code (esbuild bundle), not on the server. Routes are saved via `POST /api/routes` + chunked `/import` (json_each, one statement per table). New stops are inserted, existing ones untouched (shared edits win). Tiles are built on the PC and deployed, not committed | Workers Free has 10 ms CPU; static files cost nothing and cache well; one code path (build.ts) for CLI and web keeps results identical |
+| 2026-12-09 | **Riders sign in with Strava; their imports can only add real stop-map stops.** The browser sends `{id, routeMile, detourM}` per map area; the server reads that tile (`env.ASSETS`), classifies the OSM tags with a copy of `classify.ts`, and fills in name/hours/tz/position itself. Tiles carry the time zone and are quarter-degree (largest ~700 kB, parses in ~3 ms under the 10 ms CPU limit). Riders' route ids get a random tail; owners publish their own routes | First-writer-wins shared stops would otherwise let anyone plant fake stops or hours for every route through a town |
 
 ---
 

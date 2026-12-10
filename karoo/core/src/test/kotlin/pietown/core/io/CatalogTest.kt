@@ -12,11 +12,13 @@ class CatalogTest {
                "version":5,"generatedAt":"t","bytes":11603,"stops":21,"lastStopMile":168,"raceStart":"2026-12-09","raceDays":45},
               {"id":"bad","updateUrl":"http://insecure/latest.json","version":1},
               {"id":"tour-divide-2027","name":"Tour Divide 2027","updateUrl":"https://pie-town-routes.pages.dev/tour-divide-2027/latest.json",
-               "version":3,"bytes":517515,"stops":1183,"lastStopMile":2671,"raceStart":null,"raceDays":null}]}""",
+               "version":3,"bytes":517515,"stops":1183,"lastStopMile":2671,"raceStart":null,"raceDays":null,"addedBy":"Dustin C."}]}""",
         )
         assertEquals(listOf("fc-steamboat", "tour-divide-2027"), routes.map { it.id })
         assertEquals(168, routes[0].lastStopMile)
         assertEquals(517515L, routes[1].bytes)
+        assertEquals(null, routes[0].addedBy)
+        assertEquals("Dustin C.", routes[1].addedBy)
         assertEquals("https://pie-town-routes.pages.dev/catalog", Catalog.urlFor(routes[0].updateUrl))
     }
 

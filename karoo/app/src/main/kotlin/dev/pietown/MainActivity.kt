@@ -151,7 +151,8 @@ class MainActivity : Activity() {
     private fun routeButton(r: CatalogRoute, active: Boolean) = Button(this).apply {
         val size = if (r.bytes >= 1024 * 1024) "%.1f MB".format(r.bytes / 1048576.0) else "${(r.bytes + 1023) / 1024} KB"
         val miles = r.lastStopMile?.let { " · to mi $it" } ?: ""
-        text = (if (active) "✓ " else "") + "${r.name}\n${r.stops} stops$miles · v${r.version} · $size"
+        val by = r.addedBy?.let { " · by $it" } ?: ""
+        text = (if (active) "✓ " else "") + "${r.name}\n${r.stops} stops$miles · v${r.version} · $size$by"
         isAllCaps = false
         setOnClickListener { install(r) }
     }
