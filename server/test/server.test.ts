@@ -136,3 +136,29 @@ test("assembleRouteFile from fragments equals building from stops; Tour Divide-s
   console.log(`assembly of 1300 POIs: ${ms.toFixed(2)} ms`);
   assert.ok(ms < 8, `assembly took ${ms} ms`);
 });
+
+test("diffEntries: changed, added, removed, unchanged", async () => {
+  const { diffEntries } = await import("../src/changes.ts");
+  const prev = new Map<string, string | null>([["a", '{"id":"a","v":1}'], ["b", '{"id":"b"}'], ["c", '{"id":"c"}'], ["gone", null]]);
+  const d = diffEntries(prev, [
+    { id: "a", entry: '{"id":"a","v":2}' }, // changed
+    { id: "b", entry: '{"id":"b"}' },       // same
+    { id: "new", entry: '{"id":"new"}' },   // added
+    { id: "gone", entry: '{"id":"gone"}' }, // re-added after removal
+  ]);
+  assert.deepEqual(d.upsert.map((e) => e.id), ["a", "new", "gone"]);
+  assert.deepEqual(d.remove, ["c"]);
+});
+
+test("changesBody is valid JSON with entries embedded as-is", async () => {
+  const { changesBody } = await import("../src/changes.ts");
+  const body = changesBody(
+    { routeId: "r", from: 3, to: 5, generatedAt: "t", timezoneStrategy: "per-poi", hoursWindow: [1, 2], updateUrl: "https://h/r/latest.json", count: 2 },
+    ['{"id":"a","routeMile":1}'], ["b"],
+  );
+  const d = JSON.parse(body);
+  assert.deepEqual(d.upsert, [{ id: "a", routeMile: 1 }]);
+  assert.deepEqual(d.remove, ["b"]);
+  assert.equal(d.count, 2);
+  assert.deepEqual(d.hoursWindow, [1, 2]);
+});

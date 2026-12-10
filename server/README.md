@@ -6,6 +6,7 @@ Cloudflare Pages project (`pie-town-routes`) with a D1 database.
 | Path | Who | What |
 |------|-----|------|
 | `/<routeId>/latest.json`, `/<routeId>/<routeId>.v<N>.json` | Karoos, public | Published route files (same URLs as the static site before) |
+| `/<routeId>/changes?since=N` | Karoos, public | Only what changed after version N (a few KB): fits the phone link mid-ride |
 | `/admin/` | you, behind Cloudflare Access | Edit hours, notes, closed; publish a new version |
 | `/api/*` | the admin page, behind Access | JSON API; refuses everything until Access is configured |
 
@@ -81,6 +82,15 @@ Access's signed token itself (`src/access.ts`), so a misconfigured Access app ca
   "Preparing n/N…" while it fills in the missing entries a few at a time (~2 s for the Tour
   Divide). The 5 newest versions of each route are kept.
 - Add a route: build it with the prep tool, then `npm run seed -- <file> --remote`.
+
+## Change feed
+
+Publish records which stop entries changed in each version. A Karoo on version N asks
+`changes?since=N` and gets just those entries plus removed ids (Tour Divide test: 3 edits =
+1.6 KB vs 518 KB for the full file), applies them, and has exactly the new version. Answers:
+`410` if N predates change tracking (first publish after this feature is the baseline) and
+`413` if the changes exceed 90 KB (e.g. new race dates change every stop's hours); in both
+cases the Karoo falls back to the full file over Wi-Fi.
 
 ## Updating the server
 
