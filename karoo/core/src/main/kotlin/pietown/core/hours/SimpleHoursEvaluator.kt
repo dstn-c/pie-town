@@ -20,12 +20,15 @@ import java.time.ZonedDateTime
  * - several time spans: `Mo-Fr 07:00-12:00,13:00-19:00`
  * - closed days: `Su off`, `Su closed`, a bare `off`
  * - ranges past midnight: `Fr-Sa 18:00-02:00` or `Fr-Sa 18:00-26:00`
+ * - additional rules joined by a comma: `Mo-Th 11:00-21:00, Fr-Sa 11:00-22:00` (they add hours)
+ * - public holidays: `PH` is dropped from day lists and holiday-only rules (`PH off`) are skipped,
+ *   since the device doesn't know the holidays; a trailing `open` is ignored
  *
  * Semantics: a later rule replaces the earlier intervals of every day it names (as in OSM).
  * A span past midnight belongs to the day it starts on and spills into the next morning;
  * the spill is kept even if a later rule overrides the next day.
  *
- * Not supported (returns null): months/dates/seasons, week numbers, `PH`/`SH` holidays,
+ * Not supported (returns null): months/dates/seasons, week numbers, `SH` school holidays,
  * sunrise/sunset, open ends (`+`), comments, `||` fallbacks, `Mo[1]`, and so on.
  */
 class SimpleHoursEvaluator : HoursEvaluator {
@@ -55,6 +58,8 @@ class SimpleHoursEvaluator : HoursEvaluator {
         private val WHITESPACE = Regex("\\s+")
         private val COMMA_SPACES = Regex("\\s*,\\s*")
         private val DASH_SPACES = Regex("\\s*-\\s*")
+        /** A comma after a time, then a day name: the start of an additional rule. */
+        private val ADDITIONAL = Regex("(?<=\\d|off|closed)\\s*,\\s*(?=(?:Mo|Tu|We|Th|Fr|Sa|Su|PH)\\b)")
 
         /** Parses [hours] into a weekly schedule, or null if any part is not understood. */
         internal fun parse(hours: String): WeekSchedule? {
@@ -64,29 +69,39 @@ class SimpleHoursEvaluator : HoursEvaluator {
             val days = MutableList(7) { emptyList<Interval>() }
             var sawRule = false
             for (rawRule in text.split(';')) {
-                val rule = rawRule.trim()
-                    .replace(COMMA_SPACES, ",")
-                    .replace(DASH_SPACES, "-")
-                if (rule.isEmpty()) continue
+                // "Tu-Fr 11:00-14:00, Tu-Sa 17:00-21:00": after the first, comma-joined rules add
+                // to the days they name instead of replacing them (OSM "additional rules").
+                val parts = rawRule.trim().split(ADDITIONAL)
+                for ((j, rawPart) in parts.withIndex()) {
+                    val rule = rawPart.trim()
+                        .replace(COMMA_SPACES, ",")
+                        .replace(DASH_SPACES, "-")
+                    if (rule.isEmpty()) continue
 
-                val tokens = rule.split(WHITESPACE)
-                val dayIndexes: Set<Int>
-                val timePart: String
-                if (tokens.size == 1) {
-                    dayIndexes = (0..6).toSet()
-                    timePart = tokens[0]
-                } else if (tokens.size == 2) {
-                    dayIndexes = parseDays(tokens[0]) ?: return null
-                    timePart = tokens[1]
-                } else {
-                    return null
-                }
+                    var tokens = rule.split(WHITESPACE)
+                    if (tokens.size > 1 && tokens.last() == "open") tokens = tokens.dropLast(1) // "00:00-24:00 open"
+                    val dayIndexes: Set<Int>
+                    val timePart: String
+                    if (tokens.size == 1) {
+                        dayIndexes = (0..6).toSet()
+                        timePart = tokens[0]
+                    } else if (tokens.size == 2) {
+                        // Public holidays aren't known on the device: drop PH from day lists, and
+                        // skip rules for holidays only ("PH off", "PH 08:00-12:00", "PH unknown").
+                        val named = tokens[0].split(',').filter { it != "PH" }
+                        if (named.isEmpty()) continue
+                        dayIndexes = parseDays(named.joinToString(",")) ?: return null
+                        timePart = tokens[1]
+                    } else {
+                        return null
+                    }
 
-                val intervals = parseTimes(timePart) ?: return null
-                for (day in dayIndexes) {
-                    days[day] = intervals
+                    val intervals = parseTimes(timePart) ?: return null
+                    for (day in dayIndexes) {
+                        days[day] = if (j == 0) intervals else days[day] + intervals
+                    }
+                    sawRule = true
                 }
-                sawRule = true
             }
             if (!sawRule) return null
             return WeekSchedule(days)
@@ -120,7 +135,7 @@ class SimpleHoursEvaluator : HoursEvaluator {
 
         /** "off" / "closed" -> empty; "24/7" -> whole day; "07:00-12:00,13:00-19:00" -> spans. */
         private fun parseTimes(token: String): List<Interval>? {
-            if (token == "off" || token == "closed") return emptyList()
+            if (token.equals("off", ignoreCase = true) || token.equals("closed", ignoreCase = true)) return emptyList()
             if (token == "24/7") return listOf(Interval(0, MINUTES_PER_DAY))
 
             val result = mutableListOf<Interval>()
