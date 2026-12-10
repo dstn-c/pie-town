@@ -47,6 +47,8 @@ sealed interface ResupplyUi {
         val pace: String,
         /** Off route: position is held at the last on-route value. */
         val offRoute: Boolean,
+        /** The next stops of every category, for the Stops ahead field. */
+        val ahead: List<pietown.core.status.AheadLine> = emptyList(),
     ) : ResupplyUi
 }
 
@@ -207,11 +209,14 @@ class ResupplyTracker(
                 if (units) "%.1f mph avg".format(v * 2.236936) else "%.1f km/h avg".format(v * 3.6)
             },
             offRoute = toGoM == null,
+            ahead = ResupplySummary.ahead(statuses, along, local, units, max = AHEAD_MAX),
         )
     }
 
     private companion object {
         const val TICK_MS = 15_000L
+        /** More than the tallest Stops ahead field can show. */
+        const val AHEAD_MAX = 12
         const val MOVING_MPS = 1.0
         /** Longer than the ETA engine's 45-minute pace window. */
         val KEEP: Duration = Duration.ofHours(2)

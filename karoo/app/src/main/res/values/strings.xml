@@ -4,4 +4,6 @@
     <string name="extension_name">Pie Town</string>
     <string name="resupply">Resupply</string>
     <string name="resupply_description">Next food and water ahead: miles, ETA, and whether each will be open when you get there.</string>
+    <string name="stops_ahead">Stops ahead</string>
+    <string name="stops_ahead_description">The next stops of every kind (food, water, lodging, bike), with how long until you get there and whether each will be open.</string>
 </resources>

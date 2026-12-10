@@ -18,7 +18,10 @@ class PieTownExtension : KarooExtension("pietown", "0.1.0") {
 
     // Read by the base class after the service is bound (i.e. after onCreate).
     override val types by lazy {
-        listOf(ResupplyDataType(tracker, extension))
+        listOf(
+            ResupplyDataType(tracker, extension),
+            ResupplyDataType(tracker, extension, ResupplyDataType.STOPS_AHEAD),
+        )
     }
 
     override fun onCreate() {

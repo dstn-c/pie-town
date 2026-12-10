@@ -13,4 +13,13 @@
         graphical="true"
         icon="@drawable/ic_pietown"
         typeId="resupply" />
+
+    <!-- The next stops of every kind with time until arrival ("in 3h 20m"), for planning ahead.
+         Shows as many as fit: two-line rows from about a third of the page, one-line below. -->
+    <DataType
+        description="@string/stops_ahead_description"
+        displayName="@string/stops_ahead"
+        graphical="true"
+        icon="@drawable/ic_pietown"
+        typeId="stops_ahead" />
 </ExtensionInfo>

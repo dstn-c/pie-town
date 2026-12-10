@@ -57,4 +57,20 @@ class ResupplySummaryTest {
         val same = ResupplySummary.category("FOOD", ResupplyOutlook("food", b, b, null), 0.0, now, true)
         assertNull(same.nextOpen)
     }
+
+    @Test
+    fun aheadMergesOnePlaceAndCounts() {
+        fun p(id: String, cat: String, mile: Double) = poi(id, mile).copy(category = cat, name = id.substringBefore('#'))
+        val list = listOf(
+            status(p("osm:node/2#water", "water", 30.0), OpenState.UNKNOWN, now.plusHours(2)),
+            status(p("osm:node/1", "food", 10.0), OpenState.OPEN, now.plusMinutes(45), closes = now.withHour(20)),
+            status(p("osm:node/2#lodging", "lodging", 30.0), OpenState.OPEN, now.plusHours(2)),
+            status(p("osm:node/3", "bike", 50.0), OpenState.CLOSED, now.plusHours(3).plusMinutes(20)),
+            status(p("osm:node/4", "food", 70.0), OpenState.OPEN, now.plusHours(5)),
+        )
+        val ahead = ResupplySummary.ahead(list, 0.0, now, true, max = 3)
+        assertEquals(listOf("FOOD", "WATER LODGING", "BIKE"), ahead.map { it.kinds })
+        assertEquals(listOf("45m", "2h 0m", "3h 20m"), ahead.map { it.inTime })
+        assertEquals("OPEN", ahead[1].stateLabel) // lodging's state, not water's unknown
+    }
 }
