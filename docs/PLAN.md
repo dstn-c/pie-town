@@ -199,7 +199,7 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
   - [x] Attributed history for every change (moderator, rider, "confirmed by a second rider", revert), **Undo** per change; 100 suggestions/rider/day
   - [ ] Turnstile on public writes (needs a Turnstile site key) if abuse shows up
 - [x] New contributors' edits to shared stops start as suggestions until a second rider (same fingerprint) or a moderator confirms; trusted riders apply directly; moderator queue with approve / trust / reject / block (**Fix a stop** on /my/, **Suggestions** on /admin)
-- [ ] Auto-publish routes whose stops changed (now: owners/moderators press Publish), e.g. a daily cron Worker
+- [x] Auto-publish routes whose stops changed: hourly cron Worker (`server/cron/`) → `/internal/autopublish`, after 30 quiet minutes; per-route switch on /admin
 - [ ] Confidence by source and agreement (phone call > several riders > one rider > OSM), time-decaying
 - [ ] Rider open/closed reports from the Karoo (see §4) feed the same store
 - [ ] Optionally contribute verified hours back to OpenStreetMap
@@ -312,6 +312,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-09 | **Riders sign in with Strava; their imports can only add real stop-map stops.** The browser sends `{id, routeMile, detourM}` per map area; the server reads that tile (`env.ASSETS`), classifies the OSM tags with a copy of `classify.ts`, and fills in name/hours/tz/position itself. Tiles carry the time zone and are quarter-degree (largest ~700 kB, parses in ~3 ms under the 10 ms CPU limit). Riders' route ids get a random tail; owners publish their own routes | First-writer-wins shared stops would otherwise let anyone plant fake stops or hours for every route through a town |
 | 2026-12-09 | **Riders' stop fixes are suggestions; two matching riders, a trusted rider or a moderator apply them.** All edits go through one validate/apply path (`src/stop-edit.ts`) so they're checked, attributed, in history and revertible. Riders can change hours/notes/closed only (not names); the verified date is "today" in the stop's time zone | Keeps crowd edits useful without letting one account rewrite shared stops; agreement handles the common case (two riders called the same store) without a moderator |
 | 2026-12-09 | **Pie Town stores no rider names.** Riders are a random tag ("Rider 3F9A") plus an internal id; the Strava athlete id is stored only as an HMAC (key from the client secret) and inside the encrypted tokens. Migration 0007 scrubbed names and raw ids already stored. Moderation (trust, block, track record) works on the account, not the name | Dustin didn't want names kept; accountability only needs a stable, blockable identity |
+| 2026-12-09 | **Auto-publish:** an hourly cron Worker (`pie-town-cron`) calls `POST /internal/autopublish` (shared `CRON_SECRET`) one step per request (prepare a batch or publish), up to 45 steps a run; a route is due after 30 quiet minutes (`routes.changed_at`, set by a trigger). Pages Functions have no cron, and one request per step keeps each under 10 ms CPU | Fixes reach Karoos within about an hour without anyone pressing Publish; a moderator's editing session still goes out as one version |
 
 ---
 

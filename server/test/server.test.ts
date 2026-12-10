@@ -285,3 +285,15 @@ test("athlete ids are stored as a keyed hash; riders get a random tag", async ()
   assert.ok(!k.includes("1234567"));
   assert.match(newTag(), /^Rider [0-9A-F]{4}$/);
 });
+
+import { secretMatches } from "../src/autopublish.ts";
+
+test("cron secret check", () => {
+  const s = "a".repeat(48);
+  assert.ok(secretMatches(s, s));
+  assert.ok(!secretMatches("b".repeat(48), s));
+  assert.ok(!secretMatches(s.slice(1), s));
+  assert.ok(!secretMatches(null, s));
+  assert.ok(!secretMatches("short", "short"), "secrets under 32 chars are refused");
+  assert.ok(!secretMatches(s, undefined));
+});

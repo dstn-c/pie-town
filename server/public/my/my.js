@@ -48,7 +48,7 @@ async function start() {
 
 function showMine(routes) {
   $("mine").innerHTML = routes.length ? routes.map((r) => {
-    const state = r.published_at ? `v${r.current_version} on the Karoo list${r.changed_since ? " · changes not published" : ""}` : "not published yet";
+    const state = r.published_at ? `v${r.current_version} on the Karoo list${r.changed_since ? " · new changes go out within about an hour" : ""}` : "not published yet";
     return `<li data-id="${esc(r.id)}"><div><div class="t">${esc(r.name)}</div>
       <div class="s">${r.stops} stops${r.length_mi ? ` · ${r.length_mi} mi` : ""} · ${state}${r.race_start ? ` · hours from ${esc(r.race_start)}` : ""}</div></div>
       <div>${r.changed_since || !r.published_at ? `<button class="pt-btn pt-btn-primary" data-act="publish">Publish</button> ` : ""}<button class="pt-btn pt-btn-danger" data-act="delete">Delete</button></div></li>`;

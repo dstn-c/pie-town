@@ -35,8 +35,11 @@ async function loadRoutes(selectId) {
 function showRouteInfo() {
   const r = state.routes.find((x) => x.id === state.route.id) || state.route;
   const published = r.published_at ? `v${r.current_version} published ${new Date(r.published_at).toLocaleString()}` : "never published";
-  $("routeInfo").textContent = `${r.stops ?? ""} stops · ${r.missing_hours ?? "?"} missing hours · ${published}` + (r.race_start ? ` · hours from ${r.race_start} for ${r.race_days} days` : " · no race dates (no hours spans)");
+  const pending = r.changed_since && r.auto_publish !== 0 ? " · changes go out automatically within about an hour" : "";
+  $("routeInfo").textContent = `${r.stops ?? ""} stops · ${r.missing_hours ?? "?"} missing hours · ${published}${pending}` + (r.race_start ? ` · hours from ${r.race_start} for ${r.race_days} days` : " · no race dates (no hours spans)");
   $("publish").disabled = !r.changed_since && !!r.published_at;
+  $("autoPub").checked = r.auto_publish !== 0;
+  $("autoPub").title = "Publish changes automatically once the route has been quiet for 30 minutes (checked hourly)";
   $("publish").textContent = r.changed_since || !r.published_at ? `Publish v${r.current_version + 1}` : "Published";
 }
 
@@ -194,6 +197,15 @@ $("fHours").addEventListener("input", schedulePreview);
 $("today").addEventListener("click", () => { $("fVerified").value = new Date().toLocaleDateString("en-CA"); });
 $("form").addEventListener("submit", save);
 $("publish").addEventListener("click", publish);
+$("autoPub").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  try {
+    await api(`/api/routes/${encodeURIComponent(state.route.id)}/settings`, { method: "PATCH", body: JSON.stringify({ autoPublish: on }) });
+    const r = state.routes.find((x) => x.id === state.route.id);
+    if (r) r.auto_publish = on ? 1 : 0;
+    showRouteInfo();
+  } catch (x) { e.target.checked = !on; banner(x.message); }
+});
 
 $("history").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-revert]");

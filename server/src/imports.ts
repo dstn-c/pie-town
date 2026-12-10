@@ -3,7 +3,7 @@
 
 export const ROUTE_ID = /^[a-z0-9][a-z0-9-]{1,63}$/;
 /** Top-level paths a route id would shadow (route files live at /<routeId>/...). */
-export const RESERVED_IDS = new Set(["admin", "api", "papi", "auth", "my", "js", "tiles", "catalog", "cdn-cgi", "assets", "static", "index", "404"]);
+export const RESERVED_IDS = new Set(["admin", "api", "papi", "auth", "internal", "css", "fonts", "img", "my", "js", "tiles", "catalog", "cdn-cgi", "assets", "static", "index", "404"]);
 export const IMPORT_CHUNK = 300;
 export const TRACK_MAX_BYTES = 95_000;
 const CATEGORIES = new Set(["food", "water", "lodging", "bike"]);

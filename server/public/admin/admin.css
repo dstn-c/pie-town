@@ -58,3 +58,5 @@ code { background:var(--sunken); font-family:var(--font-mono); padding:0 .25rem;
 .badge { background:var(--crust); color:var(--on-crust); border-radius:9px; padding:0 .4rem; font-size:.8rem; margin-left:.3rem; }
 .history button { font-size:.8rem; padding:.05rem .4rem; margin-left:.4rem; }
 .history .reverted { text-decoration:line-through; opacity:.7; }
+.auto { display:inline-flex; gap:.35rem; align-items:center; font-size:.9em; color:var(--dim); }
+.auto input { accent-color:var(--crust); }
