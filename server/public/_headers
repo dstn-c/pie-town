@@ -1,0 +1,22 @@
+/admin/*
+  Cache-Control: no-store
+  X-Frame-Options: DENY
+  Referrer-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'
+
+/tiles/*
+  Cache-Control: public, max-age=3600
+  Access-Control-Allow-Origin: *
+
+/my/*
+  Cache-Control: no-store
+  X-Frame-Options: DENY
+  Referrer-Policy: same-origin
+  Content-Security-Policy: default-src 'self'; style-src 'self'; script-src 'self'; connect-src 'self'; img-src 'self' data:; frame-ancestors 'none'
+
+/css/*
+  Cache-Control: public, max-age=3600
+/fonts/*
+  Cache-Control: public, max-age=604800
+/img/*
+  Cache-Control: public, max-age=86400

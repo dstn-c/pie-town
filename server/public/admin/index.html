@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pie Town admin</title>
+  <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <header>
+    <h1><a class="brand" href="/"><img class="mark-light" src="/img/mark.svg" alt=""><img class="mark-dark" src="/img/mark-on-dark.svg" alt="">Pie Town <small>Moderators</small></a></h1>
+    <select id="route" aria-label="Route"></select>
+    <div id="routeInfo" class="dim"></div>
+    <button id="publish" class="primary" disabled>Publish</button>
+    <button id="addRoute" class="ghost">+ Add route</button>
+    <button id="sugBtn" class="ghost">Suggestions</button>
+  </header>
+
+  <dialog id="sugDlg" class="dlg wide">
+    <div class="editor-head"><h2>Riders' suggestions</h2><button type="button" id="sugClose" class="ghost" aria-label="Close">✕</button></div>
+    <p class="dim">Applied automatically when the rider is trusted or a second rider suggests the same thing. Everything applied can be undone from the stop's history.</p>
+    <ul id="sugList" class="sugs"></ul>
+  </dialog>
+
+  <dialog id="addDlg" class="dlg">
+    <form id="addForm" method="dialog">
+      <div class="editor-head"><h2>Add a route</h2><button type="button" id="addClose" class="ghost" aria-label="Close">✕</button></div>
+      <p class="dim">Pick a GPX (from Strava, RideWithGPS, Garmin…). Pie Town finds food, water, lodging and bike shops within 1 km of it. Stops other routes already share keep their edits.</p>
+      <label>GPX file <input id="aFile" type="file" accept=".gpx,.xml,application/gpx+xml" required></label>
+      <div id="aRoute" class="dim"></div>
+      <label>Name <input id="aName" maxlength="120" required></label>
+      <label>Route id <span class="dim">(part of the route's web address)</span> <input id="aId" pattern="[a-z0-9][a-z0-9\-]{1,63}" required></label>
+      <div class="row">
+        <label>Start date <span class="dim">(for opening hours)</span> <input id="aStart" type="date"></label>
+        <label>Days <input id="aDays" type="number" min="1" max="120" value="45"></label>
+      </div>
+      <div id="aResult" class="preview"></div>
+      <div class="row">
+        <button type="button" id="aFind" class="ghost" disabled>Find stops</button>
+        <button type="submit" id="aSave" class="primary" disabled>Add route</button>
+        <span id="aMsg" class="dim"></span>
+      </div>
+    </form>
+  </dialog>
+
+  <div id="banner" class="banner" hidden></div>
+
+  <section class="filters">
+    <input id="search" type="search" placeholder="Search stops" aria-label="Search stops">
+    <select id="category" aria-label="Category">
+      <option value="">All</option><option value="food">Food</option><option value="water">Water</option>
+      <option value="lodging">Lodging</option><option value="bike">Bike</option>
+    </select>
+    <label><input id="missing" type="checkbox"> Missing hours</label>
+    <span id="count" class="dim"></span>
+  </section>
+
+  <main>
+    <ul id="list" class="list"></ul>
+    <aside id="editor" class="editor" hidden>
+      <div class="editor-head">
+        <h2 id="eName"></h2>
+        <button id="eClose" class="ghost" aria-label="Close">✕</button>
+      </div>
+      <div id="eWhere" class="dim"></div>
+      <form id="form">
+        <label>Name <input id="fName" required></label>
+        <label>Hours <span class="dim">(OpenStreetMap syntax, e.g. <code>Mo-Sa 07:00-20:00; Su 08:00-18:00</code>)</span>
+          <textarea id="fHours" rows="2" spellcheck="false" placeholder="unknown"></textarea>
+        </label>
+        <div id="preview" class="preview dim"></div>
+        <div class="row">
+          <label>Source
+            <select id="fSource">
+              <option value="">—</option><option value="phone_call">Phone call</option><option value="community_sheet">Community sheet</option>
+              <option value="rider_report">Rider report</option><option value="osm">OpenStreetMap</option>
+            </select>
+          </label>
+          <label>Verified <input id="fVerified" type="date"></label>
+          <button type="button" id="today" class="ghost">Today</button>
+        </div>
+        <label>Notes <textarea id="fNotes" rows="2" maxlength="500" placeholder="Cash only, closed Mondays…"></textarea></label>
+        <label class="check"><input id="fClosed" type="checkbox"> Closed: leave it out of route files</label>
+        <div class="row">
+          <button type="submit" class="primary">Save</button>
+          <span id="saveMsg" class="dim"></span>
+        </div>
+      </form>
+      <h3>History</h3>
+      <ul id="history" class="history dim"></ul>
+    </aside>
+  </main>
+  <footer class="dim attribution">Stop data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Edits made here are shared under the same license.</footer>
+  <script src="admin.js"></script>
+  <script type="module" src="add-route.js"></script>
+</body>
+</html>

@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="pie-town test" xmlns="http://www.topografix.com/GPX/1/1">
+  <metadata><name>Mini fixture</name></metadata>
+  <wpt lat="45.05" lon="-110.0"><name>Mid &amp; north</name><type>Water</type></wpt>
+  <trk>
+    <name>Mini Divide</name>
+    <trkseg>
+      <trkpt lat="45.000" lon="-110.000"><ele>1800</ele></trkpt>
+      <trkpt lat="45.005" lon="-110.000"><ele>1798</ele></trkpt>
+      <trkpt lat="45.010" lon="-110.000"><ele>1803</ele></trkpt>
+      <trkpt lat="45.015" lon="-110.000"><ele>1801</ele></trkpt>
+      <trkpt lat="45.020" lon="-110.000"><ele>1806</ele></trkpt>
+      <trkpt lat="45.025" lon="-110.000"><ele>1804</ele></trkpt>
+      <trkpt lat="45.030" lon="-110.000"><ele>1809</ele></trkpt>
+      <trkpt lat="45.035" lon="-110.000"><ele>1807</ele></trkpt>
+      <trkpt lat="45.040" lon="-110.000"><ele>1812</ele></trkpt>
+      <trkpt lat="45.045" lon="-110.000"><ele>1810</ele></trkpt>
+      <trkpt lat="45.050" lon="-110.000"><ele>1815</ele></trkpt>
+      <trkpt lat="45.055" lon="-110.000"><ele>1813</ele></trkpt>
+      <trkpt lat="45.060" lon="-110.000"><ele>1818</ele></trkpt>
+      <trkpt lat="45.065" lon="-110.000"><ele>1816</ele></trkpt>
+      <trkpt lat="45.070" lon="-110.000"><ele>1821</ele></trkpt>
+      <trkpt lat="45.075" lon="-110.000"><ele>1819</ele></trkpt>
+      <trkpt lat="45.080" lon="-110.000"><ele>1824</ele></trkpt>
+      <trkpt lat="45.085" lon="-110.000"><ele>1822</ele></trkpt>
+      <trkpt lat="45.090" lon="-110.000"><ele>1827</ele></trkpt>
+      <trkpt lat="45.095" lon="-110.000"><ele>1825</ele></trkpt>
+      <trkpt lat="45.100" lon="-110.000"><ele>1830</ele></trkpt>
+    </trkseg>
+    <trkseg>
+      <trkpt lat="45.100" lon="-109.995"><ele>1828</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.990"><ele>1833</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.985"><ele>1831</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.980"><ele>1836</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.975"><ele>1834</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.970"><ele>1839</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.965"><ele>1837</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.960"><ele>1842</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.955"><ele>1840</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.950"><ele>1845</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.945"><ele>1843</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.940"><ele>1848</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.935"><ele>1846</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.930"><ele>1851</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.925"><ele>1849</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.920"><ele>1854</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.915"><ele>1852</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.910"><ele>1857</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.905"><ele>1855</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.900"><ele>1860</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.905"><ele>1858</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.910"><ele>1863</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.915"><ele>1861</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.920"><ele>1866</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.925"><ele>1864</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.930"><ele>1869</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.935"><ele>1867</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.940"><ele>1872</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.945"><ele>1870</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.950"><ele>1875</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.955"><ele>1873</ele></trkpt>
+      <trkpt lat="45.100" lon="-109.960"><ele>1878</ele></trkpt>
+    </trkseg>
+  </trk>
+</gpx>

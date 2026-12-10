@@ -1,0 +1,44 @@
+/* My routes page: layout on top of /css/site.css (design system components). */
+.page-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--space-2); padding: var(--space-8) 0 var(--space-4); }
+.pt-banner { margin-bottom: var(--space-4); }
+main .pt-card { margin: 0 0 var(--space-6); }
+.pt-card h2 { margin-bottom: var(--space-3); }
+.pt-card p { max-width: 38em; }
+label { display: grid; gap: var(--space-1); font-weight: 600; font-size: 15px; }
+label .dim { font-weight: 400; }
+label.check { display: flex; gap: var(--space-2); align-items: center; font-weight: 400; }
+label.check input { width: 18px; height: 18px; accent-color: var(--crust); }
+.pt-input { width: 100%; }
+.pt-input.file { height: auto; padding: var(--space-2); }
+select.pt-input { appearance: auto; }
+.row { display: flex; gap: var(--space-3); align-items: end; flex-wrap: wrap; }
+.row > label { flex: 1 1 11rem; }
+form { display: grid; gap: var(--space-4); margin-top: var(--space-4); border-top: 1px solid var(--line); padding-top: var(--space-4); }
+
+/* lists: rows like the design system's StopRow */
+.list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); }
+.list:empty { display: none; }
+.list li { padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); display: flex; gap: var(--space-3); align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.list li:first-child { border-top: 0; }
+.list li.dim { color: var(--ink-muted); }
+.list .t { font-weight: 600; display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
+.list .s { color: var(--ink-muted); font-size: 14px; line-height: 20px; }
+.list li > div + div { display: flex; gap: var(--space-2); }
+.list.pick li { cursor: pointer; }
+.list.pick li:hover, .list.pick li.sel { background: var(--sunken); }
+.list.pick li.sel { box-shadow: inset 3px 0 0 var(--crust); }
+#fixList { max-height: 24rem; overflow: auto; margin-top: var(--space-3); }
+#stravaList { margin-bottom: var(--space-2); }
+
+.tabs { display: flex; gap: var(--space-2); margin-bottom: var(--space-3); }
+.tab.on { border-color: var(--crust); color: var(--crust); box-shadow: inset 0 0 0 1px var(--crust); }
+
+.preview { white-space: pre-line; font-size: 15px; line-height: 22px; }
+.preview.ok { color: var(--open); }
+.preview.err { color: var(--closed); }
+#fxPreview { font-family: var(--font-mono); font-size: 13px; line-height: 20px; }
+#fxPreview.err { font-family: var(--font-sans); font-size: 14px; }
+
+.linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--ink-muted); text-decoration: underline; cursor: pointer; }
+.linkbtn:hover { color: var(--ink); }
+#signedIn > p.small { margin-top: var(--space-2); }

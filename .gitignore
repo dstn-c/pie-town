@@ -15,3 +15,7 @@ node_modules/
 # OS
 .DS_Store
 Thumbs.db
+
+# Prep tool output and Overpass cache
+tools/prep/out/
+tools/prep/.cache/

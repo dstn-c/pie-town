@@ -1,0 +1,6 @@
+{"type":"Feature","geometry":{"type":"Point","coordinates":[-110.003,45.05]},"properties":{"@type":"node","@id":1,"shop":"convenience","name":"Mercantile","opening_hours":"Mo-Su 08:00-20:00"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[-110.001,45.07]},"properties":{"@type":"node","@id":2,"natural":"spring"}}
+{"type":"Feature","geometry":{"type":"Point","coordinates":[-110.6,45.08]},"properties":{"@type":"node","@id":3,"amenity":"cafe","name":"Far Away Cafe"}}
+{"type":"Feature","geometry":{"type":"LineString","coordinates":[[-110.002,45.09],[-110.0,45.09],[-110.0,45.092],[-110.002,45.092],[-110.002,45.09]]},"properties":{"@type":"way","@id":20,"tourism":"camp_site","name":"Creek Campground","drinking_water":"yes"}}
+{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-110.002,45.09],[-110.0,45.09],[-110.0,45.092],[-110.002,45.092],[-110.002,45.09]]]]},"properties":{"@type":"way","@id":20,"tourism":"camp_site","name":"Creek Campground","drinking_water":"yes"}}
+{"type":"Feature","geometry":{"type":"MultiPolygon","coordinates":[[[[-110.004,45.03],[-110.002,45.03],[-110.002,45.031],[-110.004,45.031],[-110.004,45.03]]]]},"properties":{"@type":"relation","@id":50,"tourism":"motel","name":"Divide Motel"}}

@@ -1,0 +1,344 @@
+// "My routes" (PLAN §5b phase 3): riders sign in with Strava, pick a saved route or upload a
+// GPX, the browser finds the stops from the stop map, and the server rebuilds each stop from
+// that map itself before saving. Then it publishes, and the route is in the Karoo's list.
+import { cellOf, matchGpx } from "../js/match.js";
+
+const $ = (id) => document.getElementById(id);
+const TILES = "/tiles/v2";
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+let found = null;
+let gpxText = null;
+let stravaPage = 1;
+
+function banner(msg, ok = false) {
+  $("banner").textContent = msg;
+  $("banner").className = "pt-banner " + (ok ? "pt-banner-ok" : "pt-banner-error");
+  $("banner").hidden = !msg;
+}
+const say = (msg, cls = "") => { $("result").textContent = msg; $("result").className = "preview " + cls; };
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
+  if (res.status === 401 && path !== "/papi/me") { location.reload(); throw new Error("Signed out"); }
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw Object.assign(new Error(body.error || `HTTP ${res.status}`), { status: res.status, body });
+  return body;
+}
+const post = (path, body) => api(path, { method: "POST", body: JSON.stringify(body ?? {}) });
+
+async function start() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("error")) banner(q.get("error"));
+  if (q.get("msg")) banner(q.get("msg"), true);
+  if (q.size) history.replaceState(null, "", "/my/");
+  let me;
+  try {
+    me = await api("/papi/me");
+  } catch (e) {
+    if (e.status !== 401) banner("Couldn't load: " + e.message);
+    $("signedOut").hidden = false;
+    return;
+  }
+  $("who").textContent = `Signed in with Strava · you appear as ${me.user.tag}`;
+  $("signedIn").hidden = false;
+  showMine(me.routes);
+  loadStrava();
+  loadFixRoutes(me.routes);
+}
+
+function showMine(routes) {
+  $("mine").innerHTML = routes.length ? routes.map((r) => {
+    const state = r.published_at ? `v${r.current_version} on the Karoo list${r.changed_since ? " · changes not published" : ""}` : "not published yet";
+    return `<li data-id="${esc(r.id)}"><div><div class="t">${esc(r.name)}</div>
+      <div class="s">${r.stops} stops${r.length_mi ? ` · ${r.length_mi} mi` : ""} · ${state}${r.race_start ? ` · hours from ${esc(r.race_start)}` : ""}</div></div>
+      <div>${r.changed_since || !r.published_at ? `<button class="pt-btn pt-btn-primary" data-act="publish">Publish</button> ` : ""}<button class="pt-btn pt-btn-danger" data-act="delete">Delete</button></div></li>`;
+  }).join("") : `<li class="dim">None yet. Add one below.</li>`;
+}
+
+async function refreshMine() {
+  const { routes } = await api("/papi/me");
+  showMine(routes);
+  loadFixRoutes(routes);
+}
+
+$("mine").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const id = b.closest("li").dataset.id;
+  const name = b.closest("li").querySelector(".t").textContent;
+  try {
+    if (b.dataset.act === "delete") {
+      if (!confirm(`Delete "${name}"? It leaves the Karoo route list (Karoos that downloaded it keep their copy).`)) return;
+      await api(`/papi/routes/${encodeURIComponent(id)}`, { method: "DELETE" });
+      banner(`Deleted ${name}.`, true);
+    } else {
+      b.disabled = true;
+      const r = await publish(id, (m) => { b.textContent = m; });
+      banner(`Published ${name} v${r.version}. On your Karoo: Pie Town → Choose a route.`, true);
+    }
+    await refreshMine();
+  } catch (x) { banner(x.message); b.disabled = false; }
+});
+
+async function publish(id, progress) {
+  for (;;) {
+    try {
+      return await post(`/papi/routes/${encodeURIComponent(id)}/publish`);
+    } catch (e) {
+      if (e.status !== 409 || !e.body?.needsPrepare) throw e;
+      const total = e.body.needsPrepare;
+      for (let left = total; left > 0;) {
+        progress(`Preparing ${total - left}/${total}…`);
+        left = (await post(`/papi/routes/${encodeURIComponent(id)}/prepare`)).remaining;
+      }
+      progress("Publishing…");
+    }
+  }
+}
+
+// --- Strava routes -------------------------------------------------------------
+
+async function loadStrava(more = false) {
+  if (!more) { stravaPage = 1; $("stravaList").innerHTML = `<li class="dim">Loading your Strava routes…</li>`; }
+  try {
+    const r = await api(`/papi/strava/routes?page=${stravaPage}`);
+    const items = r.routes.map((x) => `<li data-id="${esc(x.id)}" data-name="${esc(x.name)}"><div><div class="t">${esc(x.name)}</div>
+      <div class="s">${x.miles} mi · ${x.climbFt.toLocaleString()} ft${x.private ? " · private" : ""}${x.type === "run" ? " · run" : ""}</div></div></li>`).join("");
+    if (!more) $("stravaList").innerHTML = items || `<li class="dim">No saved routes on Strava. Make one there (or upload a GPX).</li>`;
+    else $("stravaList").insertAdjacentHTML("beforeend", items);
+    $("more").hidden = !r.more;
+  } catch (e) {
+    $("stravaList").innerHTML = `<li class="dim">${esc(e.message)}</li>`;
+  }
+}
+$("more").addEventListener("click", () => { stravaPage++; loadStrava(true); });
+
+$("stravaList").addEventListener("click", async (e) => {
+  const li = e.target.closest("li[data-id]");
+  if (!li) return;
+  for (const x of $("stravaList").children) x.classList.toggle("sel", x === li);
+  gpxText = null;
+  openForm(li.dataset.name, "Strava route");
+  say("Getting the route from Strava…");
+  try {
+    const res = await fetch(`/papi/strava/gpx?id=${encodeURIComponent(li.dataset.id)}`);
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || `HTTP ${res.status}`);
+    gpxText = await res.text();
+    find();
+  } catch (x) { say("Couldn't get it from Strava: " + x.message, "err"); }
+});
+
+// --- GPX upload ---------------------------------------------------------------
+
+$("gpxFile").addEventListener("change", async () => {
+  const f = $("gpxFile").files[0];
+  if (!f) return;
+  if (f.size > 30e6) { banner("That file is over 30 MB; is it really a GPX?"); return; }
+  gpxText = await f.text();
+  const name = (/<name>\s*(?:<!\[CDATA\[)?([^<\]]+)/.exec(gpxText) || [])[1]?.trim() || f.name.replace(/\.(gpx|xml)+$/i, "");
+  openForm(name, f.name);
+  find();
+});
+
+for (const [tab, pane] of [["tabStrava", "paneStrava"], ["tabGpx", "paneGpx"]]) {
+  $(tab).addEventListener("click", () => {
+    for (const t of ["tabStrava", "tabGpx"]) $(t).classList.toggle("on", t === tab);
+    $("paneStrava").hidden = pane !== "paneStrava";
+    $("paneGpx").hidden = pane !== "paneGpx";
+  });
+}
+
+// --- find + save --------------------------------------------------------------
+
+function openForm(name, source) {
+  found = null;
+  $("addForm").hidden = false;
+  $("name").value = name;
+  $("picked").textContent = source;
+  $("save").disabled = true;
+  $("msg").textContent = "";
+}
+
+async function find() {
+  say("Loading the stop map…");
+  try {
+    const index = await fetch(`${TILES}/index.json`).then((r) => { if (!r.ok) throw new Error("The stop map isn't available right now."); return r.json(); });
+    found = await matchGpx(gpxText, {
+      routeId: "new",
+      index,
+      fetchTile: (c) => fetch(`${TILES}/${c}.json`).then((r) => { if (!r.ok) throw new Error(`map area ${c}: HTTP ${r.status}`); return r.json(); }),
+      onProgress: (d, n) => say(`Finding stops: map area ${d} of ${n}…`),
+    });
+    const by = found.report.byCategory;
+    $("picked").textContent = `${found.lengthMi.toFixed(1)} mi · ${Math.round(found.gainM * 3.28084).toLocaleString()} ft climbing`;
+    const lines = [`${found.pois.length} stops: food ${by.food}, water ${by.water}, lodging ${by.lodging}, bike ${by.bike}.`];
+    if (found.uncovered.length) lines.push(`Part of this route is outside the stop map, so stops there are missing. Pie Town covers ${index.sources.filter((s) => s.includes("/")).map((s) => s.split("/").pop().replace(/-/g, " ")).join(", ")} for now.`);
+    if (!found.pois.length) lines.push("No stops found along this route.");
+    say(lines.join("\n"), found.uncovered.length || !found.pois.length ? "err" : "ok");
+    $("save").disabled = !found.pois.length;
+  } catch (e) {
+    found = null;
+    say("Couldn't read the route: " + e.message, "err");
+  }
+}
+
+/** Stops grouped by map area: the server checks each group against that area's tile. */
+function groups(pois) {
+  const by = new Map();
+  for (const p of pois) {
+    const c = cellOf(p.lat, p.lon);
+    if (!by.has(c)) by.set(c, []);
+    by.get(c).push({ id: p.id, routeMile: p.routeMile, detourM: p.detourM });
+  }
+  const out = [];
+  for (const [cell, list] of by) for (let i = 0; i < list.length; i += 300) out.push({ cell, entries: list.slice(i, i + 300) });
+  return out;
+}
+
+$("addForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  if (!found) return;
+  $("save").disabled = true;
+  banner("");
+  const name = $("name").value.trim();
+  let id = null;
+  try {
+    ({ id } = await post("/papi/routes", { name, raceStart: $("start").value || null, raceDays: Number($("days").value) || 14, track: found.track, lengthMi: found.lengthMi }));
+    const parts = groups(found.pois);
+    for (let i = 0; i < parts.length; i++) {
+      $("msg").textContent = `Saving stops ${i + 1}/${parts.length}…`;
+      await post(`/papi/routes/${encodeURIComponent(id)}/import`, parts[i]);
+    }
+    const r = await publish(id, (m) => { $("msg").textContent = m; });
+    banner(`${name} is ready (${r.pois} stops). On your Karoo: Pie Town → Choose a route. Updates reach it automatically.`, true);
+    $("addForm").hidden = true;
+    $("msg").textContent = "";
+    $("gpxFile").value = "";
+    for (const x of $("stravaList").children) x.classList.remove("sel");
+    found = null;
+    await refreshMine();
+  } catch (e) {
+    $("msg").textContent = "Not saved: " + e.message;
+    if (id) await api(`/papi/routes/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+    $("save").disabled = false;
+  }
+});
+
+// --- fix a stop -----------------------------------------------------------------
+
+const fix = { routes: [], stops: [], pending: new Set(), stop: null };
+
+async function loadFixRoutes(mine) {
+  const cat = await fetch("/catalog").then((r) => r.json()).catch(() => ({ routes: [] }));
+  const seen = new Set();
+  fix.routes = [...mine.map((r) => ({ id: r.id, name: `${r.name} (yours)` })), ...cat.routes.map((r) => ({ id: r.id, name: r.name }))].filter((r) => !seen.has(r.id) && seen.add(r.id));
+  const keep = $("fixRoute").value;
+  $("fixRoute").innerHTML = fix.routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+  if (keep && fix.routes.some((r) => r.id === keep)) $("fixRoute").value = keep;
+  if (fix.routes.length) loadFixStops();
+}
+
+async function loadFixStops() {
+  $("fixForm").hidden = true;
+  $("fixList").innerHTML = `<li class="dim">Loading stops…</li>`;
+  try {
+    const r = await api(`/papi/routes/${encodeURIComponent($("fixRoute").value)}/stops`);
+    fix.stops = r.stops;
+    fix.pending = new Set(r.pending.map((p) => p.stop_id));
+    fix.route = r.route;
+    renderFix();
+  } catch (e) { $("fixList").innerHTML = `<li class="dim">${esc(e.message)}</li>`; }
+}
+
+function renderFix() {
+  const q = $("fixSearch").value.trim().toLowerCase();
+  const missing = $("fixMissing").checked;
+  const rows = fix.stops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
+  $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pt-status pt-status-unknown">Your fix is waiting</span>` : ""}</div>
+    <div class="s">mi ${s.route_mile.toFixed(1)} · ${esc(s.category)}${s.closed ? " · closed" : ""} · ${s.hours ? esc(s.hours) : "no hours"}</div></div></li>`).join("")
+    + (rows.length > 300 ? `<li class="dim">…${rows.length - 300} more: search to narrow down</li>` : "")
+    || `<li class="dim">No stops match.</li>`;
+}
+
+$("fixRoute").addEventListener("change", loadFixStops);
+$("fixSearch").addEventListener("input", renderFix);
+$("fixMissing").addEventListener("change", renderFix);
+$("fixList").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-id]");
+  if (!li) return;
+  const s = fix.stops.find((x) => x.id === li.dataset.id);
+  fix.stop = s;
+  $("fxName").textContent = s.name;
+  $("fxWhere").innerHTML = `${esc(s.category)} · mi ${s.route_mile.toFixed(1)} · <a href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lon}#map=17/${s.lat}/${s.lon}" target="_blank" rel="noopener">map</a>`;
+  $("fxNow").textContent = `Now: ${s.hours || "no hours"}${s.hours_verified_at ? ` (checked ${s.hours_verified_at})` : ""}${s.notes ? ` · ${s.notes}` : ""}${s.closed ? " · marked closed" : ""}`;
+  $("fxHours").value = s.hours || "";
+  $("fxNotes").value = s.notes || "";
+  $("fxClosed").checked = !!s.closed;
+  $("fxComment").value = "";
+  $("fxMsg").textContent = "";
+  $("fxPreview").textContent = "";
+  $("fixForm").hidden = false;
+  $("fixForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+$("fxCancel").addEventListener("click", () => { $("fixForm").hidden = true; });
+
+let fxTimer = null;
+$("fxHours").addEventListener("input", () => { clearTimeout(fxTimer); fxTimer = setTimeout(fxPreview, 400); });
+async function fxPreview() {
+  const s = fix.stop, hours = $("fxHours").value.trim(), p = $("fxPreview");
+  if (!s || !hours) { p.textContent = ""; return; }
+  try {
+    const from = fix.route?.race_start && fix.route.race_start > new Date().toISOString().slice(0, 10) ? fix.route.race_start : undefined;
+    const r = await post("/papi/hours/preview", { hours, tz: s.tz, lat: s.lat, lon: s.lon, from, days: 7 });
+    if (!r.ok) {
+      p.className = "preview err";
+      p.textContent = r.error;
+      if (r.suggestion) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "pt-fix"; b.textContent = `Use “${r.suggestion}”`;
+        b.addEventListener("click", () => { $("fxHours").value = r.suggestion; fxPreview(); });
+        p.append(document.createElement("br"), b);
+      }
+      return;
+    }
+    const lines = r.open.map(([a, b]) => `${a} → ${b.replace(/^.*?, .*?, /, "")}`);
+    p.className = "preview dim";
+    p.textContent = `Open, next 7 days${from ? " from the route's start" : ""}:\n` + (lines.join("\n") || "closed all week");
+  } catch (e) { p.className = "preview err"; p.textContent = e.message; }
+}
+
+$("fixForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const s = fix.stop;
+  const body = { comment: $("fxComment").value.trim() || null, source: document.querySelector("input[name=fxSource]:checked").value };
+  const hours = $("fxHours").value.trim() || null, notes = $("fxNotes").value.trim() || null, closed = $("fxClosed").checked;
+  if (hours !== (s.hours || null)) body.hours = hours;
+  if (notes !== (s.notes || null)) body.notes = notes;
+  if (closed !== !!s.closed) body.closed = closed;
+  if (!("hours" in body || "notes" in body || "closed" in body)) { $("fxMsg").textContent = "Nothing changed."; return; }
+  $("fxMsg").textContent = "Sending…";
+  try {
+    const r = await post(`/papi/stops/suggest?id=${encodeURIComponent(s.id)}`, body);
+    if (r.result === "applied") {
+      Object.assign(s, r.stop);
+      banner(`Thanks! ${s.name} is updated${r.reason === "agreement" ? " (another rider reported the same)" : ""}. Routes through it get the change at their next publish.`, true);
+    } else {
+      fix.pending.add(s.id);
+      banner(`Thanks! Your fix for ${s.name} is waiting for a second rider or a moderator.`, true);
+    }
+    $("fixForm").hidden = true;
+    renderFix();
+  } catch (e) {
+    $("fxMsg").textContent = "Not sent: " + e.message;
+    if (e.body?.suggestion) { $("fxHours").value = e.body.suggestion; fxPreview(); }
+  }
+});
+
+$("logout").addEventListener("click", async () => { await post("/auth/logout"); location.href = "/my/"; });
+$("deleteMe").addEventListener("click", async () => {
+  if (!confirm("Delete your Pie Town account? Your routes leave the Karoo route list and Pie Town disconnects from Strava. Shared stop info stays.")) return;
+  const r = await api("/papi/me", { method: "DELETE" });
+  location.href = "/my/?msg=" + encodeURIComponent(`Account deleted (${r.deletedRoutes} routes).`);
+});
+
+start();

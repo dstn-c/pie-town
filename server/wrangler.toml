@@ -1,0 +1,23 @@
+# Pie Town server: Cloudflare Pages (admin page + Functions) with a D1 database.
+# Deploy: npx wrangler pages deploy   (from this folder; see README.md)
+name = "pie-town-routes"
+pages_build_output_dir = "public"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "pie-town"
+# Filled in after `npx wrangler d1 create pie-town` (see README.md).
+database_id = "6ecaf01e-28a3-480e-bddd-b2cb7545b5bb"
+migrations_dir = "migrations"
+
+[vars]
+# Cloudflare Access (Zero Trust) settings for the admin API. Until both are set, every
+# /api request is refused. See README.md → "Lock the admin page".
+ACCESS_TEAM_DOMAIN = "fancy-feather-090b.cloudflareaccess.com"
+ACCESS_AUD = "78e1f72e6bdc18346145b78905ad8a94127f6bc04ca4b927e6b52dc35025db8d"
+
+# Strava API app for rider sign-in (strava.com/settings/api). The client id is public; the
+# client secret is stored with: npx wrangler pages secret put STRAVA_CLIENT_SECRET
+STRAVA_CLIENT_ID = "305574"

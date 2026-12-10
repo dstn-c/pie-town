@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>My routes · Pie Town</title>
+  <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="my.css">
+</head>
+<body>
+  <header class="pt-header">
+    <div class="pt-header-inner">
+      <a class="pt-brand" href="/"><img class="mark-light" src="/img/mark.svg" alt=""><img class="mark-dark" src="/img/mark-on-dark.svg" alt="">Pie Town</a>
+      <nav class="pt-nav" aria-label="Main"><a href="/#how">How it works</a><a href="/my/" aria-current="page">My routes</a></nav>
+    </div>
+  </header>
+  <main class="pt-page">
+  <div class="page-head">
+    <h1 class="t-display">My routes</h1>
+    <div id="who" class="dim small"></div>
+  </div>
+  <div id="banner" class="pt-banner" role="status" hidden></div>
+
+  <section id="signedOut" class="pt-card" hidden>
+    <h2 class="t-heading-1">Resupply stops for your own route</h2>
+    <p>Pick one of your saved Strava routes. Pie Town finds the food, water, lodging and bike shops along it from OpenStreetMap, then your Hammerhead Karoo can download it under <b>Pie Town → Choose a route</b> and show which stops will be open when you get there.</p>
+    <p class="dim">Pie Town reads your saved routes only when you ask, to make the route you pick, and never posts to Strava. It doesn't keep your name: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see.</p>
+    <a class="pt-btn pt-btn-strava" href="/auth/strava/start">Connect with Strava</a>
+  </section>
+
+  <section id="signedIn" hidden>
+    <div class="pt-card">
+      <h2>Your routes</h2>
+      <ul id="mine" class="list"></ul>
+    </div>
+
+    <div class="pt-card">
+      <h2>Add a route</h2>
+      <div class="tabs">
+        <button id="tabStrava" class="pt-btn tab on">From Strava</button>
+        <button id="tabGpx" class="pt-btn tab">Upload a GPX</button>
+      </div>
+      <div id="paneStrava">
+        <ul id="stravaList" class="list pick"></ul>
+        <button id="more" class="pt-btn pt-btn-quiet" hidden>More routes</button>
+      </div>
+      <div id="paneGpx" hidden>
+        <label>GPX file <input class="pt-input file" id="gpxFile" type="file" accept=".gpx,.xml,application/gpx+xml"></label>
+      </div>
+
+      <form id="addForm" hidden>
+        <div id="picked" class="dim"></div>
+        <label>Name <input class="pt-input" id="name" maxlength="120" required></label>
+        <div class="row">
+          <label>Start date <span class="dim">(when you'll ride; for opening hours)</span> <input class="pt-input" id="start" type="date"></label>
+          <label>Days <input class="pt-input" id="days" type="number" min="1" max="120" value="14"></label>
+        </div>
+        <div id="result" class="preview"></div>
+        <div class="row">
+          <button type="submit" id="save" class="pt-btn pt-btn-primary" disabled>Add to my Karoo routes</button>
+          <span id="msg" class="dim"></span>
+        </div>
+      </form>
+    </div>
+
+    <div class="pt-card">
+      <h2>Fix a stop</h2>
+      <p class="dim">Called a store or rode past it? Add its hours, a note, or mark it closed. Riders' fixes go live once a second rider agrees or a moderator checks them, and help every route through that stop.</p>
+      <div class="row">
+        <label>Route <select class="pt-input" id="fixRoute"></select></label>
+        <label>Search <input class="pt-input" id="fixSearch" type="search" placeholder="Name or town"></label>
+      </div>
+      <label class="check"><input id="fixMissing" type="checkbox" checked> Only stops without hours</label>
+      <ul id="fixList" class="list pick"></ul>
+      <form id="fixForm" hidden>
+        <div><b id="fxName"></b> <span id="fxWhere" class="dim"></span></div>
+        <div id="fxNow" class="dim small"></div>
+        <label>Hours <span class="dim">(e.g. <code>Mo-Sa 07:00-20:00; Su 08:00-18:00</code>)</span>
+          <input class="pt-input mono" id="fxHours" spellcheck="false" autocomplete="off"></label>
+        <div id="fxPreview" class="preview dim"></div>
+        <label>Note <input class="pt-input" id="fxNotes" maxlength="500" placeholder="Cash only, closed Mondays…"></label>
+        <label class="check"><input id="fxClosed" type="checkbox"> Closed for good (or gone)</label>
+        <div class="row">
+          <label class="check"><input type="radio" name="fxSource" value="phone_call" checked> I called them</label>
+          <label class="check"><input type="radio" name="fxSource" value="rider_report"> I was there</label>
+        </div>
+        <label>Anything a moderator should know? <input class="pt-input" id="fxComment" maxlength="300"></label>
+        <div class="row">
+          <button type="submit" class="pt-btn pt-btn-primary">Send fix</button>
+          <button type="button" id="fxCancel" class="pt-btn pt-btn-quiet">Cancel</button>
+          <span id="fxMsg" class="dim"></span>
+        </div>
+      </form>
+    </div>
+
+    <p class="dim small">
+      <button id="logout" class="linkbtn">Sign out</button> ·
+      <button id="deleteMe" class="linkbtn">Delete my account and routes</button>
+    </p>
+  </section>
+
+  </main>
+  <div class="pt-page">
+    <footer class="pt-footer">
+      Stop data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders.
+      Route import powered by Strava.
+    </footer>
+  </div>
+  <script type="module" src="my.js"></script>
+</body>
+</html>
