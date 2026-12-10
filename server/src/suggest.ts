@@ -1,0 +1,96 @@
+// Riders' suggestions for shared stops (PLAN §5b phase 4). A suggestion is applied when:
+//   - the rider is trusted (a moderator marked them), or
+//   - a second rider independently suggests the same thing, or
+//   - a moderator approves it on the admin page.
+// Otherwise it waits. Every applied change is in the stop's history and can be reverted.
+import type { Env } from "./env.ts";
+import { sha256Hex, type StopRow } from "./publish.ts";
+import type { SessionUser } from "./session.ts";
+import { applyEdit, changedFields, validateEdit, type EditError, type EditFields } from "./stop-edit.ts";
+
+export const SUGGEST_DAILY_LIMIT = 100;
+const RIDER_SOURCES = new Set(["phone_call", "rider_report"]);
+const CONTENT: Array<keyof EditFields> = ["hours", "notes", "closed"];
+
+export type Rider = SessionUser;
+
+export const riderLabel = (u: { id: number; name: string | null }) => `rider ${u.name ?? "?"} (#${u.id})`;
+
+/** Same content → same fingerprint (notes compared without case or extra spaces). */
+export async function fingerprint(stopId: string, next: EditFields): Promise<string> {
+  const c: Record<string, unknown> = {};
+  for (const k of CONTENT) if (k in next) c[k] = k === "notes" && next.notes ? next.notes.toLowerCase().replace(/\s+/g, " ") : next[k];
+  return sha256Hex(stopId + "\n" + JSON.stringify(c, Object.keys(c).sort()));
+}
+
+/** Rider body → the edit to propose. Only hours, notes and closed; the source is how they know. */
+export function riderEdit(stop: StopRow, body: Record<string, unknown>, today: string): { next: EditFields; comment: string | null } | EditError {
+  const e: Record<string, unknown> = {};
+  for (const k of ["hours", "notes", "closed"]) if (k in body) e[k] = body[k];
+  if ("hours" in body) {
+    const src = body.source ?? "rider_report";
+    if (typeof src !== "string" || !RIDER_SOURCES.has(src)) return { error: "source must be phone_call or rider_report" };
+    e.hoursSource = body.hours ? src : null;
+    e.hoursVerifiedAt = body.hours ? today : null;
+  }
+  const comment = typeof body.comment === "string" ? body.comment.trim().slice(0, 300) || null : null;
+  const v = validateEdit(stop, e);
+  if ("error" in v) return v;
+  if (!CONTENT.some((k) => changedFields(stop, v.next).includes(k))) return { error: "Nothing to change: that's what Pie Town already has" };
+  return { next: v.next, comment };
+}
+
+export async function suggest(env: Env, user: Rider, stop: StopRow, body: Record<string, unknown>) {
+  const now = new Date();
+  // "Verified today" in the stop's own time zone (an evening call in Colorado is still today there).
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: stop.tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(now);
+  const r = riderEdit(stop, body, today);
+  if ("error" in r) return { error: r.error, suggestion: r.suggestion, status: 400 };
+  const since = new Date(now.getTime() - 86_400_000).toISOString();
+  const recent = await env.DB.prepare("SELECT COUNT(*) AS n FROM suggestions WHERE user_id = ? AND created_at > ?").bind(user.id, since).first<{ n: number }>();
+  if ((recent?.n ?? 0) >= SUGGEST_DAILY_LIMIT) return { error: `That's ${SUGGEST_DAILY_LIMIT} suggestions today; please try again tomorrow`, status: 429 };
+
+  const fp = await fingerprint(stop.id, r.next);
+  const at = now.toISOString();
+  const [, ins] = await env.DB.batch([
+    env.DB.prepare("UPDATE suggestions SET status = 'superseded', decided_at = ? WHERE stop_id = ? AND user_id = ? AND status = 'pending'").bind(at, stop.id, user.id),
+    env.DB.prepare("INSERT INTO suggestions (stop_id, user_id, fields, fingerprint, comment, created_at) VALUES (?, ?, ?, ?, ?, ?) RETURNING id")
+      .bind(stop.id, user.id, JSON.stringify(r.next), fp, r.comment, at),
+  ]);
+  const id = (ins.results[0] as { id: number }).id;
+
+  let reason: string | null = null;
+  let partner: number | null = null;
+  if (user.trusted) reason = "trusted";
+  else {
+    const other = await env.DB.prepare("SELECT id FROM suggestions WHERE stop_id = ? AND fingerprint = ? AND status = 'pending' AND user_id IS NOT NULL AND user_id != ? ORDER BY id LIMIT 1")
+      .bind(stop.id, fp, user.id).first<{ id: number }>();
+    if (other) { reason = "agreement"; partner = other.id; }
+  }
+  if (!reason) return { status: 200, result: "pending" as const, id };
+
+  const applied = await applyEdit(env, stop, r.next, riderLabel(user) + (reason === "agreement" ? ", confirmed by a second rider" : ""), { suggestionId: id });
+  await env.DB.prepare(`UPDATE suggestions SET status = 'applied', decided_at = ?, decided_by = ? WHERE id IN (?, ?)`).bind(at, reason, id, partner ?? id).run();
+  return { status: 200, result: "applied" as const, reason, id, stop: applied.stop };
+}
+
+/** Moderator decision on a pending suggestion. */
+export async function decide(env: Env, id: number, action: "approve" | "reject", by: string) {
+  const s = await env.DB.prepare("SELECT * FROM suggestions WHERE id = ?").bind(id).first<{ id: number; stop_id: string; user_id: number | null; fields: string; status: string }>();
+  if (!s) return { error: "No such suggestion", status: 404 };
+  if (s.status !== "pending") return { error: `Already ${s.status}`, status: 409 };
+  const at = new Date().toISOString();
+  if (action === "reject") {
+    await env.DB.prepare("UPDATE suggestions SET status = 'rejected', decided_at = ?, decided_by = ? WHERE id = ?").bind(at, by, id).run();
+    return { status: 200, result: "rejected" as const };
+  }
+  const stop = await env.DB.prepare("SELECT * FROM stops WHERE id = ?").bind(s.stop_id).first<StopRow>();
+  if (!stop) return { error: "That stop no longer exists", status: 404 };
+  const user = s.user_id ? await env.DB.prepare("SELECT id, name FROM users WHERE id = ?").bind(s.user_id).first<{ id: number; name: string | null }>() : null;
+  const next = JSON.parse(s.fields) as EditFields;
+  const applied = await applyEdit(env, stop, next, `${by}, suggested by ${user ? riderLabel(user) : "a deleted account"}`, { suggestionId: id });
+  // Other riders' pending suggestions with the same content are settled too.
+  await env.DB.prepare(`UPDATE suggestions SET status = 'applied', decided_at = ?, decided_by = ? WHERE id = ? OR (stop_id = ? AND status = 'pending' AND fingerprint = (SELECT fingerprint FROM suggestions WHERE id = ?))`)
+    .bind(at, by, id, s.stop_id, id).run();
+  return { status: 200, result: "applied" as const, changed: applied.changed };
+}

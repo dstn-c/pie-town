@@ -245,3 +245,29 @@ test("Strava tokens are sealed with the client secret", async () => {
   assert.deepEqual(await openTokens(env, sealed), t);
   await assert.rejects(openTokens({ STRAVA_CLIENT_SECRET: "other" } as any, sealed));
 });
+
+import { fingerprint, riderEdit } from "../src/suggest.ts";
+import { columnValue } from "../src/stop-edit.ts";
+
+test("riderEdit: hours, notes and closed only; source and date from the rider", () => {
+  const stop = { id: "osm:node/1", name: "Cafe", category: "food", lat: 40, lon: -105, tz: "America/Denver", hours: null, hours_source: null, hours_verified_at: null, notes: null, closed: 0 } as any;
+  const r = riderEdit(stop, { hours: "Mo-Fr 08:00-17:00", source: "phone_call", name: "FREE BEER" }, "2026-12-09") as any;
+  assert.deepEqual(r.next, { hours: "Mo-Fr 08:00-17:00", hours_source: "phone_call", hours_verified_at: "2026-12-09" });
+  assert.match((riderEdit(stop, { hours: "8am-5pm" }, "2026-12-09") as any).error, /Hours not saved/);
+  assert.match((riderEdit(stop, { hours: "Mo-Fr 08:00-17:00", source: "osm" }, "2026-12-09") as any).error, /source/);
+  assert.match((riderEdit(stop, { closed: false }, "2026-12-09") as any).error, /Nothing to change/);
+  assert.deepEqual((riderEdit(stop, { closed: true, comment: " boarded up " }, "x") as any), { next: { closed: 1 }, comment: "boarded up" });
+});
+
+test("fingerprints match the same content from different riders", async () => {
+  assert.equal(await fingerprint("s", { notes: "Cash  ONLY" }), await fingerprint("s", { notes: "cash only" }));
+  assert.equal(await fingerprint("s", { hours: "Mo 08:00-17:00", hours_source: "phone_call" }), await fingerprint("s", { hours: "Mo 08:00-17:00", hours_source: "rider_report" }));
+  assert.notEqual(await fingerprint("s", { hours: "Mo 08:00-17:00" }), await fingerprint("t", { hours: "Mo 08:00-17:00" }));
+  assert.notEqual(await fingerprint("s", { closed: 1 }), await fingerprint("s", { closed: 0 }));
+});
+
+test("columnValue restores closed as a number", () => {
+  assert.equal(columnValue("closed", "1"), 1);
+  assert.equal(columnValue("hours", null), null);
+  assert.equal(columnValue("notes", "x"), "x");
+});

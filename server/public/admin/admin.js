@@ -121,7 +121,8 @@ async function openEditor(id, keepMessage = false) {
   $("fClosed").checked = !!stop.closed;
   if (!keepMessage) $("saveMsg").textContent = stop.updated_by && stop.updated_by !== "seed" ? `Last edit ${new Date(stop.updated_at).toLocaleString()} by ${stop.updated_by}` : "";
   $("history").innerHTML = changes.length
-    ? changes.map((c) => `<li>${new Date(c.at).toLocaleString()} · ${esc(c.by)}: ${esc(c.field)} ${c.old === null ? "" : `“${esc(c.old)}” → `}“${esc(c.new ?? "")}”</li>`).join("")
+    ? changes.map((c) => `<li class="${c.reverted_by ? "reverted" : ""}">${new Date(c.at).toLocaleString()} · ${esc(c.by)}: ${esc(c.field)} ${c.old === null ? "" : `“${esc(c.old)}” → `}“${esc(c.new ?? "")}”` +
+        (c.reverted_by ? ` <span class="dim">(undone)</span>` : ` <button type="button" class="ghost" data-revert="${c.seq}">Undo</button>`) + `</li>`).join("")
     : "<li>No edits yet</li>";
   preview();
 }
@@ -194,5 +195,61 @@ $("today").addEventListener("click", () => { $("fVerified").value = new Date().t
 $("form").addEventListener("submit", save);
 $("publish").addEventListener("click", publish);
 
+$("history").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-revert]");
+  if (!b) return;
+  try {
+    const r = await api("/api/changes/revert", { method: "POST", body: JSON.stringify({ seq: Number(b.dataset.revert) }) });
+    for (const s of state.stops) if (s.id === state.selected) Object.assign(s, r.stop);
+    const route = state.routes.find((x) => x.id === state.route.id);
+    if (route && r.changed.length) route.changed_since = 1;
+    showRouteInfo();
+    render();
+    await openEditor(state.selected, true);
+    $("saveMsg").textContent = `Undone: ${r.changed.join(", ")}`;
+  } catch (x) { $("saveMsg").textContent = x.message; }
+});
+
+// --- riders' suggestions --------------------------------------------------------
+const FIELD_LABEL = { hours: "Hours", notes: "Notes", closed: "Closed", hours_source: "Source", hours_verified_at: "Verified", name: "Name" };
+const show = (k, v) => (v === null || v === undefined || v === "" ? "—" : k === "closed" ? (v ? "yes" : "no") : String(v));
+
+async function loadSuggestions() {
+  const { suggestions } = await api("/api/suggestions?status=pending");
+  $("sugBtn").innerHTML = `Suggestions${suggestions.length ? ` <span class="badge">${suggestions.length}</span>` : ""}`;
+  $("sugList").innerHTML = suggestions.length ? suggestions.map((g) => {
+    const f = JSON.parse(g.fields);
+    const diff = Object.keys(f).filter((k) => ["hours", "notes", "closed"].includes(k))
+      .map((k) => `${FIELD_LABEL[k]}: <del>${esc(show(k, g[k]))}</del> → <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
+    const how = f.hours_source ? ` · ${f.hours_source === "phone_call" ? "called them" : "was there"}` : "";
+    const who = g.user_name ? `${esc(g.user_name)} (#${g.user_id}) · ${g.user_applied} applied, ${g.user_rejected} rejected${g.trusted ? " · trusted" : ""}` : "deleted account";
+    return `<li data-id="${g.id}">
+      <div><b>${esc(g.stop_name)}</b> <span class="dim">${esc(g.category)} · ${esc(g.routes || "")}</span></div>
+      <div class="diff">${diff}</div>
+      <div class="dim">${who}${how} · ${new Date(g.created_at).toLocaleString()}${g.comment ? ` · “${esc(g.comment)}”` : ""}</div>
+      <div class="row">
+        <button class="primary" data-act="approve">Approve</button>
+        <button class="ghost" data-act="approve" data-trust="1">Approve + trust rider</button>
+        <button class="ghost" data-act="reject">Reject</button>
+        <button class="ghost" data-act="reject" data-block="1">Reject + block rider</button>
+      </div></li>`;
+  }).join("") : `<li class="dim">Nothing waiting.</li>`;
+}
+
+$("sugBtn").addEventListener("click", async () => { $("sugDlg").showModal(); await loadSuggestions().catch((e) => { $("sugList").innerHTML = `<li>${esc(e.message)}</li>`; }); });
+$("sugClose").addEventListener("click", () => $("sugDlg").close());
+$("sugList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act]");
+  if (!b) return;
+  const id = Number(b.closest("li").dataset.id);
+  if (b.dataset.block && !confirm("Block this rider? Their pending suggestions are rejected and they can't sign in again.")) return;
+  try {
+    await api("/api/suggestions", { method: "POST", body: JSON.stringify({ id, action: b.dataset.act, trust: !!b.dataset.trust, block: !!b.dataset.block }) });
+    await loadSuggestions();
+    if (b.dataset.act === "approve") await loadRoute(state.route.id);
+  } catch (x) { alert(x.message); }
+});
+
+loadSuggestions().catch(() => {});
 loadRoutes().catch((e) => banner(e.message.includes("Access") || e.message.includes("signed in")
   ? "Admin is locked: " + e.message : "Couldn't load: " + e.message));

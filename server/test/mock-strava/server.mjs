@@ -7,7 +7,9 @@ import { basename } from "node:path";
 
 const gpxFiles = process.argv.slice(2);
 const routes = gpxFiles.map((f, i) => ({ id_str: String(3448381750535933498n + BigInt(i)), name: basename(f).replace(/\.(gpx|xml)+$/i, "").replace(/[_-]/g, " "), file: f }));
-const athlete = { id: 1234567, firstname: "Dustin", lastname: "Tester" };
+const athletes = [{ id: 1234567, firstname: "Dustin", lastname: "Tester" }, { id: 7654321, firstname: "Sam", lastname: "Rider" }];
+let athlete = athletes[0];
+let logins = 0;
 let n = 0;
 const json = (res, code, body) => { res.writeHead(code, { "content-type": "application/json" }); res.end(JSON.stringify(body)); };
 
@@ -25,6 +27,8 @@ createServer(async (req, res) => {
     const p = new URLSearchParams(body);
     if (p.get("client_secret") !== "dev-secret") return json(res, 401, { message: "bad secret" });
     const short = process.env.SHORT_TOKENS ? 60 : 21600;
+    // ROTATE_ATHLETES=1: each new sign-in alternates between two athletes (two-rider tests).
+    if (p.get("grant_type") === "authorization_code" && process.env.ROTATE_ATHLETES) athlete = athletes[logins++ % 2];
     return json(res, 200, { access_token: "acc-" + ++n, refresh_token: "ref-" + n, expires_at: Math.floor(Date.now() / 1000) + short, athlete });
   }
   if (url.pathname === "/oauth/deauthorize") return json(res, 200, { ok: true });

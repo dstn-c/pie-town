@@ -13,7 +13,14 @@
     <div id="routeInfo" class="dim"></div>
     <button id="publish" class="primary" disabled>Publish</button>
     <button id="addRoute" class="ghost">+ Add route</button>
+    <button id="sugBtn" class="ghost">Suggestions</button>
   </header>
+
+  <dialog id="sugDlg" class="dlg wide">
+    <div class="editor-head"><h2>Riders' suggestions</h2><button type="button" id="sugClose" class="ghost" aria-label="Close">✕</button></div>
+    <p class="dim">Applied automatically when the rider is trusted or a second rider suggests the same thing. Everything applied can be undone from the stop's history.</p>
+    <ul id="sugList" class="sugs"></ul>
+  </dialog>
 
   <dialog id="addDlg" class="dlg">
     <form id="addForm" method="dialog">

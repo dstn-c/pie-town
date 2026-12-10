@@ -48,3 +48,11 @@ code { background:#0e1214; padding:0 .25rem; border-radius:3px; }
 .dlg::backdrop { background:rgba(0,0,0,.6); }
 .dlg p { margin:.5rem 0 0; }
 .preview.ok { color:#9be7b0; }
+.dlg.wide { width:min(46rem, 96vw); }
+.sugs { list-style:none; margin:.75rem 0 0; padding:0; }
+.sugs li { border-top:1px solid var(--line); padding:.7rem 0; display:grid; gap:.35rem; }
+.sugs .diff { font-size:.9rem; white-space:pre-line; }
+.sugs del { color:#ff8a80; text-decoration:line-through; } .sugs ins { color:#9be7b0; text-decoration:none; }
+.badge { background:var(--accent); color:#111; border-radius:9px; padding:0 .4rem; font-size:.8rem; margin-left:.3rem; }
+.history button { font-size:.8rem; padding:.05rem .4rem; margin-left:.4rem; }
+.history .reverted { text-decoration:line-through; opacity:.7; }

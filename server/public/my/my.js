@@ -43,6 +43,7 @@ async function start() {
   $("signedIn").hidden = false;
   showMine(me.routes);
   loadStrava();
+  loadFixRoutes(me.routes);
 }
 
 function showMine(routes) {
@@ -54,7 +55,11 @@ function showMine(routes) {
   }).join("") : `<li class="dim">None yet. Add one below.</li>`;
 }
 
-async function refreshMine() { showMine((await api("/papi/me")).routes); }
+async function refreshMine() {
+  const { routes } = await api("/papi/me");
+  showMine(routes);
+  loadFixRoutes(routes);
+}
 
 $("mine").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-act]");
@@ -216,6 +221,116 @@ $("addForm").addEventListener("submit", async (ev) => {
     $("msg").textContent = "Not saved: " + e.message;
     if (id) await api(`/papi/routes/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
     $("save").disabled = false;
+  }
+});
+
+// --- fix a stop -----------------------------------------------------------------
+
+const fix = { routes: [], stops: [], pending: new Set(), stop: null };
+
+async function loadFixRoutes(mine) {
+  const cat = await fetch("/catalog").then((r) => r.json()).catch(() => ({ routes: [] }));
+  const seen = new Set();
+  fix.routes = [...mine.map((r) => ({ id: r.id, name: `${r.name} (yours)` })), ...cat.routes.map((r) => ({ id: r.id, name: r.name }))].filter((r) => !seen.has(r.id) && seen.add(r.id));
+  const keep = $("fixRoute").value;
+  $("fixRoute").innerHTML = fix.routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
+  if (keep && fix.routes.some((r) => r.id === keep)) $("fixRoute").value = keep;
+  if (fix.routes.length) loadFixStops();
+}
+
+async function loadFixStops() {
+  $("fixForm").hidden = true;
+  $("fixList").innerHTML = `<li class="dim">Loading stops…</li>`;
+  try {
+    const r = await api(`/papi/routes/${encodeURIComponent($("fixRoute").value)}/stops`);
+    fix.stops = r.stops;
+    fix.pending = new Set(r.pending.map((p) => p.stop_id));
+    fix.route = r.route;
+    renderFix();
+  } catch (e) { $("fixList").innerHTML = `<li class="dim">${esc(e.message)}</li>`; }
+}
+
+function renderFix() {
+  const q = $("fixSearch").value.trim().toLowerCase();
+  const missing = $("fixMissing").checked;
+  const rows = fix.stops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
+  $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pend">your fix is waiting</span>` : ""}</div>
+    <div class="s">mi ${s.route_mile.toFixed(1)} · ${esc(s.category)}${s.closed ? " · closed" : ""} · ${s.hours ? esc(s.hours) : "no hours"}</div></div></li>`).join("")
+    + (rows.length > 300 ? `<li class="dim">…${rows.length - 300} more: search to narrow down</li>` : "")
+    || `<li class="dim">No stops match.</li>`;
+}
+
+$("fixRoute").addEventListener("change", loadFixStops);
+$("fixSearch").addEventListener("input", renderFix);
+$("fixMissing").addEventListener("change", renderFix);
+$("fixList").addEventListener("click", (e) => {
+  const li = e.target.closest("li[data-id]");
+  if (!li) return;
+  const s = fix.stops.find((x) => x.id === li.dataset.id);
+  fix.stop = s;
+  $("fxName").textContent = s.name;
+  $("fxWhere").innerHTML = `${esc(s.category)} · mi ${s.route_mile.toFixed(1)} · <a href="https://www.openstreetmap.org/?mlat=${s.lat}&mlon=${s.lon}#map=17/${s.lat}/${s.lon}" target="_blank" rel="noopener">map</a>`;
+  $("fxNow").textContent = `Now: ${s.hours || "no hours"}${s.hours_verified_at ? ` (checked ${s.hours_verified_at})` : ""}${s.notes ? ` · ${s.notes}` : ""}${s.closed ? " · marked closed" : ""}`;
+  $("fxHours").value = s.hours || "";
+  $("fxNotes").value = s.notes || "";
+  $("fxClosed").checked = !!s.closed;
+  $("fxComment").value = "";
+  $("fxMsg").textContent = "";
+  $("fxPreview").textContent = "";
+  $("fixForm").hidden = false;
+  $("fixForm").scrollIntoView({ behavior: "smooth", block: "nearest" });
+});
+$("fxCancel").addEventListener("click", () => { $("fixForm").hidden = true; });
+
+let fxTimer = null;
+$("fxHours").addEventListener("input", () => { clearTimeout(fxTimer); fxTimer = setTimeout(fxPreview, 400); });
+async function fxPreview() {
+  const s = fix.stop, hours = $("fxHours").value.trim(), p = $("fxPreview");
+  if (!s || !hours) { p.textContent = ""; return; }
+  try {
+    const from = fix.route?.race_start && fix.route.race_start > new Date().toISOString().slice(0, 10) ? fix.route.race_start : undefined;
+    const r = await post("/papi/hours/preview", { hours, tz: s.tz, lat: s.lat, lon: s.lon, from, days: 7 });
+    if (!r.ok) {
+      p.className = "preview err";
+      p.textContent = r.error;
+      if (r.suggestion) {
+        const b = document.createElement("button");
+        b.type = "button"; b.className = "ghost"; b.textContent = `Use “${r.suggestion}”`;
+        b.addEventListener("click", () => { $("fxHours").value = r.suggestion; fxPreview(); });
+        p.append(document.createElement("br"), b);
+      }
+      return;
+    }
+    const lines = r.open.map(([a, b]) => `${a} → ${b.replace(/^.*?, .*?, /, "")}`);
+    p.className = "preview dim";
+    p.textContent = `Open, next 7 days${from ? " from the route's start" : ""}:\n` + (lines.join("\n") || "closed all week");
+  } catch (e) { p.className = "preview err"; p.textContent = e.message; }
+}
+
+$("fixForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const s = fix.stop;
+  const body = { comment: $("fxComment").value.trim() || null, source: document.querySelector("input[name=fxSource]:checked").value };
+  const hours = $("fxHours").value.trim() || null, notes = $("fxNotes").value.trim() || null, closed = $("fxClosed").checked;
+  if (hours !== (s.hours || null)) body.hours = hours;
+  if (notes !== (s.notes || null)) body.notes = notes;
+  if (closed !== !!s.closed) body.closed = closed;
+  if (!("hours" in body || "notes" in body || "closed" in body)) { $("fxMsg").textContent = "Nothing changed."; return; }
+  $("fxMsg").textContent = "Sending…";
+  try {
+    const r = await post(`/papi/stops/suggest?id=${encodeURIComponent(s.id)}`, body);
+    if (r.result === "applied") {
+      Object.assign(s, r.stop);
+      banner(`Thanks! ${s.name} is updated${r.reason === "agreement" ? " (another rider reported the same)" : ""}. Routes through it get the change at their next publish.`, true);
+    } else {
+      fix.pending.add(s.id);
+      banner(`Thanks! Your fix for ${s.name} is waiting for a second rider or a moderator.`, true);
+    }
+    $("fixForm").hidden = true;
+    renderFix();
+  } catch (e) {
+    $("fxMsg").textContent = "Not sent: " + e.message;
+    if (e.body?.suggestion) { $("fxHours").value = e.body.suggestion; fxPreview(); }
   }
 });
 

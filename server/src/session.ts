@@ -12,6 +12,7 @@ export interface SessionUser {
   provider_id: string;
   name: string | null;
   tokens: string | null;
+  trusted: number;
 }
 
 export function randomToken(bytes = 32): string {
@@ -46,7 +47,7 @@ export async function sessionUser(env: Env, request: Request): Promise<SessionUs
   const token = readCookie(request, SESSION_COOKIE);
   if (!token || token.length > 100) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.provider, u.provider_id, u.name, u.tokens FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.provider, u.provider_id, u.name, u.tokens, u.trusted FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.blocked = 0`,
   ).bind(await sha256Hex(token), new Date().toISOString()).first<SessionUser>();
 }

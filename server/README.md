@@ -111,6 +111,21 @@ Setup (once):
 New Strava apps allow only their owner to sign in until Strava approves more athletes
 (Strava developer settings → request a capacity increase).
 
+## Riders' fixes and moderation
+
+Signed-in riders can fix shared stops on /my/ (**Fix a stop**): hours, a note, or "closed",
+saying whether they called or were there. A fix goes live when:
+
+- the rider is **trusted** (you marked them), or
+- a **second rider** independently sends the same fix, or
+- you **approve** it: admin page → **Suggestions** (badge = waiting). Approve, Approve + trust
+  rider, Reject, or Reject + block rider (blocked riders are signed out and can't sign in).
+
+Every change (yours, riders', reverts) is in the stop's **History** with who made it; **Undo**
+puts that field back (refused if it changed again since: undo the later change first).
+Applied fixes mark the routes through that stop as changed; they reach Karoos at each route's
+next Publish (riders publish their own routes on /my/). Limit: 100 suggestions per rider per day.
+
 ## Stop map (tiles)
 
 "Add route" and /my/ read `public/tiles/v2/`: the OpenStreetMap extracts cut into

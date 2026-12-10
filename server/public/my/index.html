@@ -55,6 +55,36 @@
       </form>
     </div>
 
+    <div class="card">
+      <h2>Fix a stop</h2>
+      <p class="dim">Called a store or rode past it? Add its hours, a note, or mark it closed. Riders' fixes go live once a second rider agrees or a moderator checks them, and help every route through that stop.</p>
+      <div class="row">
+        <label>Route <select id="fixRoute"></select></label>
+        <label>Search <input id="fixSearch" type="search" placeholder="Name or town"></label>
+      </div>
+      <label class="check"><input id="fixMissing" type="checkbox" checked> Only stops without hours</label>
+      <ul id="fixList" class="list pick"></ul>
+      <form id="fixForm" hidden>
+        <div><b id="fxName"></b> <span id="fxWhere" class="dim"></span></div>
+        <div id="fxNow" class="dim small"></div>
+        <label>Hours <span class="dim">(e.g. <code>Mo-Sa 07:00-20:00; Su 08:00-18:00</code>)</span>
+          <input id="fxHours" spellcheck="false" autocomplete="off"></label>
+        <div id="fxPreview" class="preview dim"></div>
+        <label>Note <input id="fxNotes" maxlength="500" placeholder="Cash only, closed Mondays…"></label>
+        <label class="check"><input id="fxClosed" type="checkbox"> Closed for good (or gone)</label>
+        <div class="row">
+          <label class="check"><input type="radio" name="fxSource" value="phone_call" checked> I called them</label>
+          <label class="check"><input type="radio" name="fxSource" value="rider_report"> I was there</label>
+        </div>
+        <label>Anything a moderator should know? <input id="fxComment" maxlength="300"></label>
+        <div class="row">
+          <button type="submit" class="primary">Send fix</button>
+          <button type="button" id="fxCancel" class="ghost">Cancel</button>
+          <span id="fxMsg" class="dim"></span>
+        </div>
+      </form>
+    </div>
+
     <p class="dim small">
       <button id="logout" class="link">Sign out</button> ·
       <button id="deleteMe" class="link">Delete my account and routes</button>
