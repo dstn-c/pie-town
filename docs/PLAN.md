@@ -192,8 +192,11 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 - [ ] Strava deauthorization webhook (delete a rider's routes when they disconnect from Strava's side)
 
 ### Phase 4 — Shared edits and moderation
-- [ ] Edits attributed, in history, one-click revert; Turnstile + rate limits on public endpoints
-- [ ] New contributors' edits to shared stops start as suggestions until a second rider or a moderator confirms
+- [~] Edits attributed, in history, one-click revert; Turnstile + rate limits on public endpoints
+  - [x] Attributed history for every change (moderator, rider, "confirmed by a second rider", revert), **Undo** per change; 100 suggestions/rider/day
+  - [ ] Turnstile on public writes (needs a Turnstile site key) if abuse shows up
+- [x] New contributors' edits to shared stops start as suggestions until a second rider (same fingerprint) or a moderator confirms; trusted riders apply directly; moderator queue with approve / trust / reject / block (**Fix a stop** on /my/, **Suggestions** on /admin)
+- [ ] Auto-publish routes whose stops changed (now: owners/moderators press Publish), e.g. a daily cron Worker
 - [ ] Confidence by source and agreement (phone call > several riders > one rider > OSM), time-decaying
 - [ ] Rider open/closed reports from the Karoo (see §4) feed the same store
 - [ ] Optionally contribute verified hours back to OpenStreetMap
@@ -262,6 +265,7 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 | 2026-12-09 | **Route files over the phone come in ≤ 90 kB byte ranges** (`?offset=&length=` on versioned files), stitched and verified by size + SHA-256 on the Karoo. All Karoo HTTP goes through karoo-ext; the Wi-Fi-only app HTTP client path is gone. The catalog lives at `/catalog` on the same host as a route's `updateUrl` | karoo-ext caps bodies at ~100 kB, riders are usually on the phone link, and versioned files are immutable so ranges are safe |
 | 2026-12-09 | **Stop map = static JSON tiles on Pages; matching runs in the browser** with the prep tool's code (esbuild bundle), not on the server. Routes are saved via `POST /api/routes` + chunked `/import` (json_each, one statement per table). New stops are inserted, existing ones untouched (shared edits win). Tiles are built on the PC and deployed, not committed | Workers Free has 10 ms CPU; static files cost nothing and cache well; one code path (build.ts) for CLI and web keeps results identical |
 | 2026-12-09 | **Riders sign in with Strava; their imports can only add real stop-map stops.** The browser sends `{id, routeMile, detourM}` per map area; the server reads that tile (`env.ASSETS`), classifies the OSM tags with a copy of `classify.ts`, and fills in name/hours/tz/position itself. Tiles carry the time zone and are quarter-degree (largest ~700 kB, parses in ~3 ms under the 10 ms CPU limit). Riders' route ids get a random tail; owners publish their own routes | First-writer-wins shared stops would otherwise let anyone plant fake stops or hours for every route through a town |
+| 2026-12-09 | **Riders' stop fixes are suggestions; two matching riders, a trusted rider or a moderator apply them.** All edits go through one validate/apply path (`src/stop-edit.ts`) so they're checked, attributed, in history and revertible. Riders can change hours/notes/closed only (not names); the verified date is "today" in the stop's time zone | Keeps crowd edits useful without letting one account rewrite shared stops; agreement handles the common case (two riders called the same store) without a moderator |
 
 ---
 
