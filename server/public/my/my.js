@@ -39,7 +39,7 @@ async function start() {
     $("signedOut").hidden = false;
     return;
   }
-  $("who").textContent = `Signed in with Strava as ${me.user.name || "you"}`;
+  $("who").textContent = `Signed in with Strava · you appear as ${me.user.tag}`;
   $("signedIn").hidden = false;
   showMine(me.routes);
   loadStrava();

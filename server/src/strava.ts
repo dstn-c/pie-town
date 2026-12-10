@@ -19,7 +19,7 @@ export function authorizeUrl(base: string, clientId: string, redirectUri: string
   return `${base}/oauth/authorize?${q}`;
 }
 
-export interface StravaTokens { access: string; refresh: string; expiresAt: number; scope: string }
+export interface StravaTokens { access: string; refresh: string; expiresAt: number; scope: string; athleteId?: string }
 
 interface TokenReply {
   access_token: string;
@@ -66,6 +66,30 @@ export async function openTokens(env: Env, sealed: string): Promise<StravaTokens
   if (v !== "v1" || !iv || !ct) throw new Error("bad token record");
   const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: unb64(iv) }, await key(env), unb64(ct));
   return JSON.parse(new TextDecoder().decode(pt));
+}
+
+/**
+ * What D1 stores instead of the Strava athlete id: an HMAC of it (key derived from the client
+ * secret), so the users table can't be tied back to Strava accounts on its own. The raw id is
+ * kept only inside the encrypted tokens, for the routes API.
+ */
+export async function athleteKey(env: Env, athleteId: string): Promise<string> {
+  const raw = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.STRAVA_CLIENT_SECRET!.trim()), "HKDF", false, ["deriveKey"]);
+  const k = await crypto.subtle.deriveKey(
+    { name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("pie-town"), info: new TextEncoder().encode("athlete id v1") },
+    raw, { name: "HMAC", hash: "SHA-256", length: 256 }, false, ["sign"],
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(`strava:${athleteId}`)));
+  return "h1:" + Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** The rider's Strava athlete id, from their encrypted tokens (older sign-ins: sign in again). */
+export async function athleteIdOf(env: Env, user: SessionUser): Promise<string> {
+  try {
+    const t = user.tokens ? await openTokens(env, user.tokens) : null;
+    if (t?.athleteId) return t.athleteId;
+  } catch { /* fall through */ }
+  throw new StravaAuthError("Please sign in with Strava again");
 }
 
 // --- API --------------------------------------------------------------------

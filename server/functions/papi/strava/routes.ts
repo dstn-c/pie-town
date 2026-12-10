@@ -1,13 +1,14 @@
 // GET /papi/strava/routes?page=N → the rider's saved Strava routes (30 per page).
 import { json, problem, type Env } from "../../../src/env.ts";
 import type { SessionUser } from "../../../src/session.ts";
-import { stravaBase, stravaGet, StravaAuthError } from "../../../src/strava.ts";
+import { athleteIdOf, stravaBase, stravaGet, StravaAuthError } from "../../../src/strava.ts";
 
 export const onRequestGet: PagesFunction<Env, any, { user: SessionUser }> = async ({ env, data, request }) => {
   if (data.user.provider !== "strava") return problem(400, "Not a Strava account");
   const page = Math.max(1, Math.min(50, Number(new URL(request.url).searchParams.get("page")) || 1));
   try {
-    const res = await stravaGet(env, stravaBase(env, request.url), data.user, `/athletes/${data.user.provider_id}/routes?page=${page}&per_page=30`);
+    const athlete = await athleteIdOf(env, data.user);
+    const res = await stravaGet(env, stravaBase(env, request.url), data.user, `/athletes/${athlete}/routes?page=${page}&per_page=30`);
     if (!res.ok) return problem(502, `Strava said HTTP ${res.status}`);
     const list = (await res.json()) as any[];
     return json({

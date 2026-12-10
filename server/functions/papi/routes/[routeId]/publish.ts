@@ -8,7 +8,7 @@ export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = asy
   const routeId = String(params.routeId);
   if (!(await ownedRoute(env, routeId, data.user.id))) return problem(404, "No such route of yours");
   try {
-    return json(await publishRoute(env, routeId, publicBase(request.url, env.PUBLIC_BASE_URL), `rider:${data.user.provider}:${data.user.provider_id}`));
+    return json(await publishRoute(env, routeId, publicBase(request.url, env.PUBLIC_BASE_URL), `${data.user.tag} (#${data.user.id})`));
   } catch (e) {
     if (e instanceof NeedsPrepare) return json({ error: e.message, needsPrepare: e.remaining }, { status: 409 });
     return problem(500, (e as Error).message);

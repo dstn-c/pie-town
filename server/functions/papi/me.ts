@@ -14,7 +14,7 @@ export const onRequestGet: PagesFunction<Env, any, { user: SessionUser }> = asyn
     FROM routes r WHERE r.owner_id = ? ORDER BY r.created_at DESC`).bind(data.user.id).all();
   const base = new URL(request.url).origin;
   return json({
-    user: { name: data.user.name, provider: data.user.provider },
+    user: { tag: data.user.tag, provider: data.user.provider },
     routes: results.map((r: any) => ({ ...r, updateUrl: `${base}/${r.id}/latest.json` })),
   });
 };

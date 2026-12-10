@@ -271,3 +271,17 @@ test("columnValue restores closed as a number", () => {
   assert.equal(columnValue("hours", null), null);
   assert.equal(columnValue("notes", "x"), "x");
 });
+
+import { athleteKey } from "../src/strava.ts";
+import { newTag } from "../src/session.ts";
+
+test("athlete ids are stored as a keyed hash; riders get a random tag", async () => {
+  const env = { STRAVA_CLIENT_SECRET: "s3cret" } as any;
+  const k = await athleteKey(env, "1234567");
+  assert.match(k, /^h1:[0-9a-f]{64}$/);
+  assert.equal(k, await athleteKey(env, "1234567"));
+  assert.notEqual(k, await athleteKey(env, "1234568"));
+  assert.notEqual(k, await athleteKey({ STRAVA_CLIENT_SECRET: "other" } as any, "1234567"));
+  assert.ok(!k.includes("1234567"));
+  assert.match(newTag(), /^Rider [0-9A-F]{4}$/);
+});

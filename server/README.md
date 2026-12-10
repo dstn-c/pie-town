@@ -99,8 +99,15 @@ server saves the route under the rider's account and publishes it to the route l
   keep their edits. Riders can't edit stops yet (that's phase 4, with moderation).
 - Limits: 20 routes per rider, 4,000 stops per route. Riders can delete their routes or their
   whole account (which also disconnects Strava and deletes their routes; shared stops stay).
+- **No names.** Strava sends the athlete's name at sign-in; Pie Town drops it. Each rider gets a
+  random tag ("Rider 3F9A"), which is what moderators, history lines and the Karoo route list
+  show. The account key is an HMAC of the Strava athlete id; the raw id lives only inside the
+  encrypted tokens (needed to list their routes). Moderators identify a rider by tag + `#id`,
+  with their applied/rejected counts, and can trust or block that account.
 - Strava tokens are stored encrypted (key derived from the client secret); sessions are
   random cookies whose SHA-256 is stored. Moderators still use Cloudflare Access on /admin.
+  Changing the Strava client secret changes every account key: riders would get new, empty
+  accounts on their next sign-in.
 
 Setup (once):
 1. Strava app at strava.com/settings/api: website `https://pie-town-routes.pages.dev`,

@@ -10,7 +10,7 @@ export interface SessionUser {
   id: number;
   provider: string;
   provider_id: string;
-  name: string | null;
+  tag: string;
   tokens: string | null;
   trusted: number;
 }
@@ -32,6 +32,11 @@ export function cookie(name: string, value: string, opts: { maxAge: number; path
   return `${name}=${encodeURIComponent(value)}; Max-Age=${opts.maxAge}; Path=${opts.path ?? "/"}; HttpOnly; Secure; SameSite=Lax`;
 }
 
+/** A new rider's public tag: "Rider 3F9A". The only name Pie Town shows or stores for them. */
+export function newTag(): string {
+  return "Rider " + Array.from(crypto.getRandomValues(new Uint8Array(2)), (b) => b.toString(16).padStart(2, "0")).join("").toUpperCase();
+}
+
 export async function startSession(env: Env, userId: number): Promise<string> {
   const token = randomToken();
   const now = new Date();
@@ -47,7 +52,7 @@ export async function sessionUser(env: Env, request: Request): Promise<SessionUs
   const token = readCookie(request, SESSION_COOKIE);
   if (!token || token.length > 100) return null;
   return env.DB.prepare(
-    `SELECT u.id, u.provider, u.provider_id, u.name, u.tokens, u.trusted FROM sessions s JOIN users u ON u.id = s.user_id
+    `SELECT u.id, u.provider, u.provider_id, u.tag, u.tokens, u.trusted FROM sessions s JOIN users u ON u.id = s.user_id
      WHERE s.token_hash = ? AND s.expires_at > ? AND u.blocked = 0`,
   ).bind(await sha256Hex(token), new Date().toISOString()).first<SessionUser>();
 }

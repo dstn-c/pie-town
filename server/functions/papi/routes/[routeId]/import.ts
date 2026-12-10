@@ -33,6 +33,6 @@ export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = asy
     if (typeof r === "string") return problem(400, `Stop not added: ${r}`);
     rows.push(r);
   }
-  const newStops = await storeStops(env.DB, routeId, rows, `rider:${data.user.provider}:${data.user.provider_id}`);
+  const newStops = await storeStops(env.DB, routeId, rows, `import by ${data.user.tag} (#${data.user.id})`);
   return json({ ok: true, placed: rows.length, newStops });
 };

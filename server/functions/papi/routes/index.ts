@@ -21,6 +21,6 @@ export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = asy
   await env.DB.prepare(
     `INSERT INTO routes (id, name, race_start, race_days, current_version, changed_since, track, length_mi, created_by, created_at, owner_id)
      VALUES (?1, ?2, ?3, ?4, 0, 1, ?5, ?6, ?7, ?8, ?9)`,
-  ).bind(id, input.name, input.raceStart, input.raceDays, input.track, input.lengthMi, `${data.user.provider}:${data.user.provider_id}`, new Date().toISOString(), data.user.id).run();
+  ).bind(id, input.name, input.raceStart, input.raceDays, input.track, input.lengthMi, `user:${data.user.id}`, new Date().toISOString(), data.user.id).run();
   return json({ ok: true, id });
 };

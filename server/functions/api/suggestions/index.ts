@@ -9,7 +9,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   const { results } = await env.DB.prepare(`
     SELECT g.id, g.stop_id, g.fields, g.comment, g.status, g.created_at, g.decided_by,
       s.name AS stop_name, s.category, s.hours, s.notes, s.closed, s.tz,
-      u.id AS user_id, u.name AS user_name, u.trusted, u.blocked,
+      u.id AS user_id, u.tag AS user_name, u.trusted, u.blocked,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'applied') AS user_applied,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'rejected') AS user_rejected,
       (SELECT GROUP_CONCAT(DISTINCT rs.route_id) FROM route_stops rs WHERE rs.stop_id = g.stop_id) AS routes

@@ -14,7 +14,7 @@ const CONTENT: Array<keyof EditFields> = ["hours", "notes", "closed"];
 
 export type Rider = SessionUser;
 
-export const riderLabel = (u: { id: number; name: string | null }) => `rider ${u.name ?? "?"} (#${u.id})`;
+export const riderLabel = (u: { id: number; tag: string | null }) => `${u.tag ?? "Rider"} (#${u.id})`;
 
 /** Same content → same fingerprint (notes compared without case or extra spaces). */
 export async function fingerprint(stopId: string, next: EditFields): Promise<string> {
@@ -86,7 +86,7 @@ export async function decide(env: Env, id: number, action: "approve" | "reject",
   }
   const stop = await env.DB.prepare("SELECT * FROM stops WHERE id = ?").bind(s.stop_id).first<StopRow>();
   if (!stop) return { error: "That stop no longer exists", status: 404 };
-  const user = s.user_id ? await env.DB.prepare("SELECT id, name FROM users WHERE id = ?").bind(s.user_id).first<{ id: number; name: string | null }>() : null;
+  const user = s.user_id ? await env.DB.prepare("SELECT id, tag FROM users WHERE id = ?").bind(s.user_id).first<{ id: number; tag: string | null }>() : null;
   const next = JSON.parse(s.fields) as EditFields;
   const applied = await applyEdit(env, stop, next, `${by}, suggested by ${user ? riderLabel(user) : "a deleted account"}`, { suggestionId: id });
   // Other riders' pending suggestions with the same content are settled too.
