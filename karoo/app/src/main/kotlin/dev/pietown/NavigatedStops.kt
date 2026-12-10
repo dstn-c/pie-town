@@ -18,7 +18,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import pietown.core.match.Fixes
 import pietown.core.match.RouteLine
+import pietown.core.match.StopFix
 import pietown.core.match.RouteMatcher
 import pietown.core.match.StopBuilder
 import pietown.core.match.TileRecord
@@ -37,8 +39,9 @@ import timber.log.Timber
  * squares built after a cached copy are fetched again. Squares over the Karoo's 100 KB download
  * limit come in pieces (/tiles/v2/parts/). Up to [PARALLEL] downloads run at once.
  *
- * Known gaps until the server's stop packs exist: riders' fixes aren't included, and opening
- * hours use the simple on-device parser.
+ * Riders' fixes (GET /fixes for the route's squares) replace the OpenStreetMap versions of the
+ * stops people edited, drop closed ones, and add stops that are only on the website.
+ * Opening hours use the on-device parser; the ~4% it can't read show as unknown.
  */
 object NavigatedStops {
     sealed interface State {
@@ -53,6 +56,8 @@ object NavigatedStops {
             /** Squares older than [REFRESH_MS] that couldn't be refreshed. */
             val stale: Int,
             val at: Instant,
+            /** Riders' fixes applied, or null if they couldn't be fetched (none saved either). */
+            val fixes: Int? = null,
         ) : State
     }
 
@@ -60,6 +65,8 @@ object NavigatedStops {
     val state: StateFlow<State> = _state.asStateFlow()
 
     private const val BASE = "https://pie-town-routes.pages.dev/tiles/v2/"
+    private const val FIXES = "https://pie-town-routes.pages.dev/fixes"
+    private const val FIXES_CHUNK = 600
     private const val REFRESH_MS = 7 * 24 * 3600_000L
     private const val RETRY_MS = 120_000L
     private const val RETRIES = 10
@@ -173,10 +180,36 @@ object NavigatedStops {
             }
         }
         val missing = missingCells.size
-        val pois = StopBuilder.build(line, records)
-        Timber.i("Stops: ${pois.size} from ${cells.size} squares ($missing missing, ${stale.get()} stale)")
-        _state.value = State.Ready(line, pois, cells.size, missing, stale.get(), Instant.now())
+        val built = StopBuilder.build(line, records)
+        val fixes = fixes(karoo, dir, RouteMatcher.cellsNear(line).toList())
+        val pois = if (fixes != null) Fixes.apply(line, built, fixes) else built
+        Timber.i("Stops: ${pois.size} from ${cells.size} squares ($missing missing, ${stale.get()} stale), ${fixes?.size ?: "no"} fixes")
+        _state.value = State.Ready(line, pois, cells.size, missing, stale.get(), Instant.now(), fixes?.size)
         missing
+    }
+
+    /**
+     * Riders' fixes for the route's squares (GET /fixes), saved per route so they work offline.
+     * Null when never fetched for these squares and there's no connection.
+     */
+    private suspend fun fixes(karoo: KarooSystemService, dir: File, cells: List<String>): List<StopFix>? {
+        val key = Integer.toHexString(cells.sorted().joinToString(",").hashCode())
+        val out = ArrayList<StopFix>()
+        // The server takes up to 800 squares a request; very long routes take several.
+        for ((i, chunk) in cells.chunked(FIXES_CHUNK).withIndex()) {
+            val file = File(dir, "fixes-$key-$i.json")
+            val text = try {
+                String(RouteDownloader.get(karoo, "$FIXES?cells=${chunk.joinToString(",")}"), Charsets.UTF_8)
+                    .also { Fixes.parse(it); writeAtomically(file, it) }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Timber.w("Fixes: ${e.message}")
+                file.takeIf { it.exists() }?.readText()
+            } ?: return null
+            out += try { Fixes.parse(text) } catch (e: RuntimeException) { return null }
+        }
+        return out
     }
 
     /** Downloads one square and saves it; null if it couldn't be fetched. An empty square is saved as []. */

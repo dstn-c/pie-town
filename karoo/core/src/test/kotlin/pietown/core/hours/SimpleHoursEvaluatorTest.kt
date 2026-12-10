@@ -25,6 +25,29 @@ class SimpleHoursEvaluatorTest {
     }
 
     @Test
+    fun additionalRulesAddHours() {
+        // 2027-06-15 is a Tuesday: lunch from the first rule, dinner from the second.
+        val hours = "Tu-Fr 11:00-14:00, Tu-Sa 17:00-21:00"
+        assertEquals(true, evaluator.isOpen(hours, at(15, 12)))
+        assertEquals(false, evaluator.isOpen(hours, at(15, 15)))
+        assertEquals(true, evaluator.isOpen(hours, at(15, 18)))
+        assertEquals(false, evaluator.isOpen(hours, at(19, 12))) // Saturday: dinner only
+        assertEquals(true, evaluator.isOpen(hours, at(19, 18)))
+        assertEquals(false, evaluator.isOpen("Mo closed, Tu-Su 11:00-21:00", at(14, 12)))
+        assertEquals(true, evaluator.isOpen("Mo closed, Tu-Su 11:00-21:00", at(15, 12)))
+    }
+
+    @Test
+    fun publicHolidaysAreSkipped() {
+        assertEquals(true, evaluator.isOpen("Mo-Fr 08:00-17:00; PH off", at(14, 9)))
+        assertEquals(false, evaluator.isOpen("Mo-Fr 08:00-17:00; PH off", at(19, 9)))
+        assertEquals(true, evaluator.isOpen("PH,Mo-Su 07:30-15:30", at(19, 9)))
+        assertEquals(true, evaluator.isOpen("Mo-Sa 07:30-20:00; Su 08:00-19:00; PH unknown", at(20, 9)))
+        assertEquals(true, evaluator.isOpen("00:00-24:00 open", at(20, 3)))
+        assertEquals(false, evaluator.isOpen("We-Su 10:00-15:00; Mo-Tu Off", at(14, 12)))
+    }
+
+    @Test
     fun everyDaySameHours() {
         val hours = "Mo-Su 08:00-20:00"
         assertEquals(false, evaluator.isOpen(hours, at(14, 7, 59)))
@@ -121,7 +144,7 @@ class SimpleHoursEvaluatorTest {
             "",
             "   ",
             "Jun-Aug Mo-Su 08:00-20:00",
-            "Mo-Fr 08:00-17:00; PH off",
+            "Mo-Fr 08:00-17:00; SH off",
             "sunrise-sunset",
             "Mo-Su 08:00+",
             "Mo-Su 25:00-26:00",
