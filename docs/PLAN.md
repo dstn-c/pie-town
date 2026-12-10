@@ -174,7 +174,7 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
 
 ### Phase 1 — Route catalog on the Karoo
 - [x] `GET /catalog`: published routes (id, name, version, size, stops, race dates)
-- [x] Karoo status screen: pick a route from the catalog; download and follow it (needs a Karoo test)
+- [x] Karoo status screen: pick a route from the catalog; download and follow it (tested on the k24 over the phone: Tour Divide, 518 kB in 6 parts, ~3 min)
 - [x] Large files over the phone link: chunked downloads (≤ 90 kB per request), verified by size + SHA-256
 - [x] OpenStreetMap attribution on the Karoo screen, admin page and site ("© OpenStreetMap contributors", ODbL)
 
