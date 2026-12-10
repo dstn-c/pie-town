@@ -119,7 +119,8 @@ async function loadStrava(more = false) {
   try {
     const r = await api(`/papi/strava/routes?page=${stravaPage}`);
     const items = r.routes.map((x) => `<li data-id="${esc(x.id)}" data-name="${esc(x.name)}"><div><div class="t">${esc(x.name)}</div>
-      <div class="s">${x.miles} mi · ${x.climbFt.toLocaleString()} ft${x.private ? " · private" : ""}${x.type === "run" ? " · run" : ""}</div></div></li>`).join("");
+      <div class="s">${x.miles} mi · ${x.climbFt.toLocaleString()} ft${x.private ? " · private" : ""}${x.type === "run" ? " · run" : ""}</div></div>
+      <a class="strava-link" href="https://www.strava.com/routes/${esc(x.id)}" target="_blank" rel="noopener">View on Strava</a></li>`).join("");
     if (!more) $("stravaList").innerHTML = items || `<li class="dim">No saved routes on Strava. Make one there (or upload a GPX).</li>`;
     else $("stravaList").insertAdjacentHTML("beforeend", items);
     $("more").hidden = !r.more;
@@ -130,6 +131,7 @@ async function loadStrava(more = false) {
 $("more").addEventListener("click", () => { stravaPage++; loadStrava(true); });
 
 $("stravaList").addEventListener("click", async (e) => {
+  if (e.target.closest("a")) return; // "View on Strava" opens Strava, doesn't pick the route
   const li = e.target.closest("li[data-id]");
   if (!li) return;
   for (const x of $("stravaList").children) x.classList.toggle("sel", x === li);

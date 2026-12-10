@@ -22,7 +22,7 @@
   --closed-soft: #FBE3DF;
   --unknown: #5F646B;
   --unknown-soft: #ECEDEE;
-  --strava: #FC4C02;
+  --strava: #FC5200;
   --shadow-card: 0 1px 2px rgba(43,32,22,0.06), 0 4px 12px rgba(43,32,22,0.06);
   --shadow-dialog: 0 12px 40px rgba(43,32,22,0.18);
   --space-1: 4px;
@@ -67,7 +67,7 @@
     --closed-soft: #3E1E1B;
     --unknown: #A3ACB2;
     --unknown-soft: #262D32;
-    --strava: #FC4C02;
+    --strava: #FC5200;
     --shadow-card: 0 1px 2px rgba(0,0,0,0.5);
     --shadow-dialog: 0 12px 40px rgba(0,0,0,0.6);
   }
@@ -95,7 +95,7 @@
   --closed-soft: #3E1E1B;
   --unknown: #A3ACB2;
   --unknown-soft: #262D32;
-  --strava: #FC4C02;
+  --strava: #FC5200;
   --shadow-card: 0 1px 2px rgba(0,0,0,0.5);
   --shadow-dialog: 0 12px 40px rgba(0,0,0,0.6);
 }

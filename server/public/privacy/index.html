@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Pie Town</title>
+  <meta name="description" content="What Pie Town keeps about you, what it reads from Strava, and how to delete it.">
+  <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/prose.css">
+</head>
+<body>
+  <header class="pt-header">
+    <div class="pt-header-inner">
+      <a class="pt-brand" href="/"><img class="mark-light" src="/img/mark.svg" alt=""><img class="mark-dark" src="/img/mark-on-dark.svg" alt="">Pie Town</a>
+      <nav class="pt-nav" aria-label="Main"><a href="/#how">How it works</a><a href="/my/">My routes</a></nav>
+    </div>
+  </header>
+
+  <main class="pt-page prose">
+    <h1 class="t-display">Privacy</h1>
+    <p class="t-body-lg dim">Pie Town keeps as little about you as it can and still let you add routes and fix stop hours. This page lists all of it.</p>
+    <p class="dim small">Last updated December 10, 2026.</p>
+
+    <h2 class="t-heading-1">In short</h2>
+    <ul>
+      <li>No names, no email address, no profile photo. You're a random tag, like “Rider 3F9A”.</li>
+      <li>Pie Town reads your saved Strava routes only when you ask, and never posts to Strava.</li>
+      <li>No ads, no analytics, no tracking cookies.</li>
+      <li>You can delete your account and your routes at any time.</li>
+    </ul>
+
+    <h2 class="t-heading-1">Your account</h2>
+    <p>When you connect with Strava, Strava tells Pie Town your athlete number and name. Pie Town <b>throws the name away</b> and keeps:</p>
+    <ul>
+      <li><b>A rider tag</b> made up at random (“Rider 3F9A”). It's what moderators, the change history and the Karoo route list show.</li>
+      <li><b>A scrambled form of your Strava athlete number</b> (a keyed hash), so you get the same account next time. On its own it can't be turned back into your Strava account.</li>
+      <li><b>Your Strava sign-in keys</b>, encrypted, so Pie Town can list your routes when you ask. Your athlete number is stored only inside this encrypted record.</li>
+      <li>When the account was made and last used, and whether a moderator has marked it trusted or blocked.</li>
+    </ul>
+    <p>Signing in sets one cookie, <code>pt_session</code>, which keeps you signed in for 30 days (plus a short-lived one while you sign in). Pie Town stores only a scrambled copy of it.</p>
+
+    <h2 class="t-heading-1">What Pie Town reads from Strava</h2>
+    <p>Pie Town asks Strava for permission to read your routes, including private ones (Strava's <code>read</code> and <code>read_all</code> permissions). It uses that to:</p>
+    <ul>
+      <li>list your saved routes when you open <a href="/my/">My routes</a>, and</li>
+      <li>download the GPX of the one route you pick, when you pick it.</li>
+    </ul>
+    <p>It doesn't read your activities, followers or anything else, and it never posts to Strava. You can also cut Pie Town off from Strava's side at <a href="https://www.strava.com/settings/apps">strava.com/settings/apps</a>.</p>
+
+    <h2 class="t-heading-1">Routes you add</h2>
+    <p>From the route you pick, Pie Town keeps the name you give it, a simplified copy of its line (for finding stops again later), its length, and the start date and number of days you enter.</p>
+    <p><b>Published routes are public.</b> A published route appears in the Karoo route list with its name and your rider tag, and anyone can download its route file. That file lists the stops along the route and how far along the route each one is. It doesn't contain the route's line itself, but the stops show roughly where it goes. If a route is private to you, give it a name that doesn't give anything away, or don't publish it.</p>
+
+    <h2 class="t-heading-1">Fixes you send</h2>
+    <p>When you fix a stop's hours, add a note or mark it closed, Pie Town keeps what you sent, when, your rider tag, and whether you called or were there. Applied fixes are recorded in the stop's change history with your rider tag (for example “Rider 3F9A (#12), confirmed by a second rider”), so a bad fix can be traced and undone. Moderators see that history; riders see where the hours came from and when (“Called by a rider · Dec 9”).</p>
+
+    <h2 class="t-heading-1">The Karoo extension</h2>
+    <p>The Pie Town extension on your Hammerhead Karoo downloads route files and route updates. It doesn't send anything about you or your rides, and Pie Town doesn't keep track of which Karoo downloads what.</p>
+
+    <h2 class="t-heading-1">Where it's kept</h2>
+    <p>Pie Town runs on Cloudflare (the website, the database and the files). Like any website, Cloudflare sees your IP address when you visit and handles that under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. Pie Town adds no analytics or ads.</p>
+    <p>Stop locations and most hours come from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>; nothing about you goes to OpenStreetMap.</p>
+
+    <h2 class="t-heading-1">Deleting your account</h2>
+    <p>On <a href="/my/">My routes</a>, choose <b>Delete my account and routes</b>. Pie Town then:</p>
+    <ul>
+      <li>disconnects from Strava and deletes your sign-in keys,</li>
+      <li>deletes your account, your sessions and your routes (they leave the Karoo route list; Karoos that already downloaded one keep their copy), and</li>
+      <li>keeps the fixes you made to shared stops, because they describe the place, not you. In the history your tag is replaced by a plain rider number.</li>
+    </ul>
+    <p>Delete a single route from the same page with its <b>Delete</b> button.</p>
+
+    <h2 class="t-heading-1">Questions</h2>
+    <p>Email <a href="mailto:privacy@dustinchristy.com">privacy@dustinchristy.com</a> to ask what Pie Town has about your account, to have something corrected or removed, or about anything on this page.</p>
+
+    <h2 class="t-heading-1">Changes</h2>
+    <p>If this changes, the date at the top changes with it, and anything that keeps more about you will be explained here before it starts.</p>
+  </main>
+
+  <div class="pt-page">
+    <footer class="pt-footer">
+      Stop data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders. Route import powered by Strava. <a href="/privacy/">Privacy</a>
+    </footer>
+  </div>
+</body>
+</html>

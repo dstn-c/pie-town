@@ -26,8 +26,8 @@
   <section id="signedOut" class="pt-card" hidden>
     <h2 class="t-heading-1">Resupply stops for your own route</h2>
     <p>Pick one of your saved Strava routes. Pie Town finds the food, water, lodging and bike shops along it from OpenStreetMap, then your Hammerhead Karoo can download it under <b>Pie Town → Choose a route</b> and show which stops will be open when you get there.</p>
-    <p class="dim">Pie Town reads your saved routes only when you ask, to make the route you pick, and never posts to Strava. It doesn't keep your name: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see.</p>
-    <a class="pt-btn pt-btn-strava" href="/auth/strava/start">Connect with Strava</a>
+    <p class="dim">Pie Town reads your saved routes only when you ask, to make the route you pick, and never posts to Strava. It doesn't keep your name: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see. <a href="/privacy/">What Pie Town keeps</a></p>
+    <a class="strava-connect" href="/auth/strava/start"><img src="/img/strava/connect-with-strava-orange.svg" width="237" height="48" alt="Connect with Strava"></a>
   </section>
 
   <section id="signedIn" hidden>
@@ -45,6 +45,7 @@
       <div id="paneStrava">
         <ul id="stravaList" class="list pick"></ul>
         <button id="more" class="pt-btn pt-btn-quiet" hidden>More routes</button>
+        <p class="powered"><img class="mark-light" src="/img/strava/powered-by-strava-black.svg" width="146" height="15" alt="Powered by Strava"><img class="mark-dark" src="/img/strava/powered-by-strava-white.svg" width="146" height="15" alt="Powered by Strava"></p>
       </div>
       <div id="paneGpx" hidden>
         <label>GPX file <input class="pt-input file" id="gpxFile" type="file" accept=".gpx,.xml,application/gpx+xml"></label>
@@ -105,7 +106,7 @@
   <div class="pt-page">
     <footer class="pt-footer">
       Stop data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders.
-      Route import powered by Strava.
+      Route import powered by Strava. <a href="/privacy/">Privacy</a>
     </footer>
   </div>
   <script type="module" src="my.js"></script>
