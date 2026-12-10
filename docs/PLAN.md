@@ -188,7 +188,7 @@ routes through the same towns benefit. Riders follow their routes on the Karoo w
   - [x] Strava sign-in (`/auth/strava/*`), sessions, encrypted tokens, sign out, delete account (disconnects Strava, deletes their routes)
   - [ ] Strava app capacity: new apps allow only the owner until Strava approves more athletes
   - [ ] RideWithGPS sign-in (needs their API approval); email sign-in (needs an email sender)
-- [x] "Add a route": from Strava or GPX upload on **/my/** → stops found in the browser → server rebuilds each stop from the stop map (riders can't inject stop data) → published with its own update URL and catalog entry (`addedBy`). Limits: 20 routes/rider, 4,000 stops/route
+- [x] "Add a route": from Strava or GPX upload on **/my/** → stops found in the browser → server rebuilds each stop from the stop map (riders can't inject stop data) → published with its own update URL and catalog entry (`addedBy`). Limits: 20 routes/rider, 4,000 stops/route. Verified live 2026-12-09: real Strava sign-in → route added → on the Karoo list
 - [ ] Strava deauthorization webhook (delete a rider's routes when they disconnect from Strava's side)
 
 ### Phase 4 — Shared edits and moderation
