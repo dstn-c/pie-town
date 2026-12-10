@@ -9,7 +9,7 @@
     "migrate:local": "wrangler d1 migrations apply pie-town --local",
     "migrate:remote": "wrangler d1 migrations apply pie-town --remote",
     "seed": "node --experimental-strip-types --no-warnings scripts/seed.ts",
-    "deploy": "wrangler pages deploy",
+    "deploy": "wrangler pages deploy --branch main",
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
     "typecheck": "tsc -p ."
   },

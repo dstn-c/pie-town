@@ -32,8 +32,12 @@ npm run migrate:remote
 npm run seed -- ..\tools\prep\out\fc-steamboat.json --remote --name "Fort Collins to Steamboat"
 
 # 4. Deploy (replaces the static site on pie-town-routes.pages.dev)
-npx wrangler pages deploy
+npx wrangler pages deploy --branch main
 ```
+
+`--branch main` matters: without it wrangler names the deployment after the current git
+branch (e.g. `server/admin`) and makes it a **preview**
+(`server-admin.pie-town-routes.pages.dev`), leaving the main site unchanged.
 
 Until you press **Publish** on the admin page, `latest.json` answers 404 and Karoos keep the
 file they have. The seed sets the route's version counter to the file's version, so the first
@@ -57,7 +61,7 @@ The admin API refuses every request until this is done.
    ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
    ACCESS_AUD = "<the AUD tag>"
    ```
-5. `npx wrangler pages deploy` again. Open https://pie-town-routes.pages.dev/admin/, sign in
+5. `npx wrangler pages deploy --branch main` again. Open https://pie-town-routes.pages.dev/admin/, sign in
    with the emailed code, and the route list loads.
 
 Both locks matter: Access keeps strangers away from the page, and every API call also checks
