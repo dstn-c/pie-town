@@ -15,5 +15,5 @@ migrations_dir = "migrations"
 [vars]
 # Cloudflare Access (Zero Trust) settings for the admin API. Until both are set, every
 # /api request is refused. See README.md → "Lock the admin page".
-ACCESS_TEAM_DOMAIN = ""   # e.g. "dustin.cloudflareaccess.com"
-ACCESS_AUD = ""           # the Access application's Audience (AUD) tag
+ACCESS_TEAM_DOMAIN = "fancy-feather-090b.cloudflareaccess.com"
+ACCESS_AUD = "78e1f72e6bdc18346145b78905ad8a94127f6bc04ca4b927e6b52dc35025db8d"
