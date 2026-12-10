@@ -103,8 +103,8 @@ export async function publishRoute(env: Env, routeId: string, origin: string, by
 
   await env.DB.batch([
     env.DB.prepare(
-      "INSERT INTO route_versions (route_id, version, generated_at, body, bytes, sha256, published_by) VALUES (?, ?, ?, ?, ?, ?, ?)",
-    ).bind(routeId, version, generatedAt, body, bytes, sha256, by),
+      "INSERT INTO route_versions (route_id, version, generated_at, body, bytes, sha256, published_by, stops, last_mile) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    ).bind(routeId, version, generatedAt, body, bytes, sha256, by, entries.length, rows.length ? Math.max(...rows.map((r) => r.route_mile)) : null),
     // Guard against a concurrent publish: only advance from the version we built on.
     env.DB.prepare("UPDATE routes SET current_version = ?, changed_since = 0, delta_base = COALESCE(delta_base, ?) WHERE id = ? AND current_version = ?")
       .bind(version, version, routeId, route.current_version),

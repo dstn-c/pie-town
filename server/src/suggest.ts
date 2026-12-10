@@ -9,6 +9,7 @@ import type { SessionUser } from "./session.ts";
 import { applyEdit, changedFields, validateEdit, type EditError, type EditFields } from "./stop-edit.ts";
 
 export const SUGGEST_DAILY_LIMIT = 100;
+export const AGREE_MIN_AGE_DAYS = 3;
 const RIDER_SOURCES = new Set(["phone_call", "rider_report"]);
 const CONTENT: Array<keyof EditFields> = ["hours", "notes", "closed"];
 
@@ -62,9 +63,17 @@ export async function suggest(env: Env, user: Rider, stop: StopRow, body: Record
   let reason: string | null = null;
   let partner: number | null = null;
   if (user.trusted) reason = "trusted";
-  else {
-    const other = await env.DB.prepare("SELECT id FROM suggestions WHERE stop_id = ? AND fingerprint = ? AND status = 'pending' AND user_id IS NOT NULL AND user_id != ? ORDER BY id LIMIT 1")
-      .bind(stop.id, fp, user.id).first<{ id: number }>();
+  else if (r.next.closed !== 1) {
+    // Two riders agreeing applies a fix without a moderator, but only between accounts at
+    // least AGREE_MIN_AGE_DAYS old (one person with two fresh Strava accounts can't do it),
+    // and never to close a stop: closing removes it from every route, so a moderator decides.
+    const oldEnough = new Date(now.getTime() - AGREE_MIN_AGE_DAYS * 86_400_000).toISOString();
+    const other = await env.DB.prepare(
+      `SELECT g.id FROM suggestions g JOIN users u ON u.id = g.user_id, users me ON me.id = ?3
+       WHERE g.stop_id = ?1 AND g.fingerprint = ?2 AND g.status = 'pending' AND g.user_id != ?3
+         AND u.created_at <= ?4 AND me.created_at <= ?4
+       ORDER BY g.id LIMIT 1`,
+    ).bind(stop.id, fp, user.id, oldEnough).first<{ id: number }>();
     if (other) { reason = "agreement"; partner = other.id; }
   }
   if (!reason) return { status: 200, result: "pending" as const, id };

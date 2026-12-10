@@ -60,3 +60,4 @@ code { background:var(--sunken); font-family:var(--font-mono); padding:0 .25rem;
 .history .reverted { text-decoration:line-through; opacity:.7; }
 .auto { display:inline-flex; gap:.35rem; align-items:center; font-size:.9em; color:var(--dim); }
 .auto input { accent-color:var(--crust); }
+.sugs-h { font:600 17px/24px var(--font-display); margin:1.2rem 0 0; }

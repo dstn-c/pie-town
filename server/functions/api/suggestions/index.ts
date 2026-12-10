@@ -5,7 +5,10 @@ import { decide } from "../../../src/suggest.ts";
 
 export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   const status = new URL(request.url).searchParams.get("status") ?? "pending";
-  if (!["pending", "applied", "rejected", "superseded"].includes(status)) return problem(400, "bad status");
+  if (!["pending", "applied", "rejected", "superseded", "auto"].includes(status)) return problem(400, "bad status");
+  // "auto": fixes applied without a moderator (trusted rider or two riders agreeing), last 7 days.
+  const autoOnly = status === "auto";
+  const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const { results } = await env.DB.prepare(`
     SELECT g.id, g.stop_id, g.fields, g.comment, g.status, g.created_at, g.decided_by,
       s.name AS stop_name, s.category, s.hours, s.notes, s.closed, s.tz,
@@ -14,7 +17,8 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'rejected') AS user_rejected,
       (SELECT GROUP_CONCAT(DISTINCT rs.route_id) FROM route_stops rs WHERE rs.stop_id = g.stop_id) AS routes
     FROM suggestions g JOIN stops s ON s.id = g.stop_id LEFT JOIN users u ON u.id = g.user_id
-    WHERE g.status = ? ORDER BY g.id ${status === "pending" ? "ASC" : "DESC"} LIMIT 200`).bind(status).all();
+    WHERE ${autoOnly ? "g.status = 'applied' AND g.decided_by IN ('trusted', 'agreement') AND g.decided_at > ?" : "g.status = ?"}
+    ORDER BY g.id ${status === "pending" ? "ASC" : "DESC"} LIMIT 200`).bind(autoOnly ? since : status).all();
   return json({ suggestions: results });
 };
 

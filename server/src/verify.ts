@@ -12,7 +12,7 @@ export const cellOf = (lat: number, lon: number) => `${Math.floor(lat / TILE_DEG
 export const CELL = /^-?\d{1,4}_-?\d{1,4}$/;
 
 type TileRecord = [string, number, number, number, Record<string, string>, number, string];
-const ID = /^osm:(node|way|relation)\/(\d{1,15})(?:#(food|water|lodging|bike))?(#p\d{1,2})?$/;
+const ID = /^osm:(node|way|relation)\/(\d{1,15})(?:#(food|water|lodging|bike))?(#p[2-9])?$/;
 
 export interface Placement { id: string; routeMile: number; detourM: number }
 

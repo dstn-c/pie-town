@@ -69,7 +69,7 @@ async function changes(env: Env, routeId: string, sinceParam: string | null): Pr
   if (!Number.isInteger(since) || since < 0) return json({ error: "since must be a version number" }, { status: 400 });
   const route = await env.DB.prepare(
     `SELECT r.delta_base, v.version, v.generated_at, v.body IS NOT NULL AS ok,
-            (SELECT COUNT(*) FROM route_entries e WHERE e.route_id = r.id AND e.entry IS NOT NULL) AS count
+            COALESCE(v.stops, (SELECT COUNT(*) FROM route_entries e WHERE e.route_id = r.id AND e.entry IS NOT NULL)) AS count
      FROM routes r JOIN route_versions v ON v.route_id = r.id
      WHERE r.id = ? ORDER BY v.version DESC LIMIT 1`,
   ).bind(routeId).first<{ delta_base: number | null; version: number; generated_at: string; count: number }>();

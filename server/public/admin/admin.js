@@ -248,7 +248,22 @@ async function loadSuggestions() {
   }).join("") : `<li class="dim">Nothing waiting.</li>`;
 }
 
-$("sugBtn").addEventListener("click", async () => { $("sugDlg").showModal(); await loadSuggestions().catch((e) => { $("sugList").innerHTML = `<li>${esc(e.message)}</li>`; }); });
+async function loadAuto() {
+  const { suggestions } = await api("/api/suggestions?status=auto");
+  $("autoList").innerHTML = suggestions.length ? suggestions.map((g) => {
+    const f = JSON.parse(g.fields);
+    const diff = Object.keys(f).filter((k) => ["hours", "notes", "closed"].includes(k)).map((k) => `${FIELD_LABEL[k]}: <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
+    const how = g.decided_by === "agreement" ? "two riders agreed" : "trusted rider";
+    return `<li><div><b>${esc(g.stop_name)}</b> <span class="dim">${esc(g.category)} · ${esc(g.routes || "")}</span></div>
+      <div class="diff">${diff}</div>
+      <div class="dim">${esc(g.user_name || "deleted account")}${g.user_id ? ` (#${g.user_id})` : ""} · ${how} · ${new Date(g.created_at).toLocaleString()}</div></li>`;
+  }).join("") : `<li class="dim">None.</li>`;
+}
+$("sugBtn").addEventListener("click", async () => {
+  $("sugDlg").showModal();
+  await loadSuggestions().catch((e) => { $("sugList").innerHTML = `<li>${esc(e.message)}</li>`; });
+  await loadAuto().catch((e) => { $("autoList").innerHTML = `<li>${esc(e.message)}</li>`; });
+});
 $("sugClose").addEventListener("click", () => $("sugDlg").close());
 $("sugList").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-act]");

@@ -8,6 +8,9 @@ import { baseId, type PoiExtra } from "./overrides.ts";
 import { pointAtAlong, type Route, type SegmentIndex } from "./route.ts";
 import type { Category, Poi } from "./schema.ts";
 
+/** A route passes one stop at most this many times (ids #p2…#p9); the server refuses more. */
+export const MAX_PASSES = 9;
+
 const FIELDS = {
   name: ["name", "store", "business", "place", "location"],
   lat: ["lat", "latitude"],
@@ -220,7 +223,7 @@ export function importCommunity(
     let base = `${prefix}:${slug}`;
     for (let n = 2; usedIds.has(base); n++) base = `${prefix}:${slug}-${n}`;
     const noteText = [hoursNote, notes || null].filter(Boolean).join("; ") || null;
-    placements.forEach((pl, k) => {
+    placements.slice(0, MAX_PASSES).forEach((pl, k) => {
       const id = `${base}${k > 0 ? `#p${k + 1}` : ""}`;
       usedIds.add(id);
       pois.push({
