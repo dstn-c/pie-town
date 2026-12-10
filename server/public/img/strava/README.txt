@@ -1,0 +1,1 @@
+Strava's brand assets in this folder are Strava's own files, unchanged, from https://developers.strava.com/guidelines/ (1.1 Connect with Strava Buttons, 1.2 Strava API Logos). Used under Strava's API brand guidelines; don't edit them.
