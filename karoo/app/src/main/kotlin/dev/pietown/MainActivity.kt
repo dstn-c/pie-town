@@ -198,7 +198,7 @@ class MainActivity : Activity() {
     private fun positionLine(): String {
         val p = ResupplyTracker.position ?: return "Position: not yet"
         fun km(m: Double?) = m?.let { "%.1f km".format(it / 1000) } ?: "–"
-        val way = if (p.rejoinPathM != null) "way back ${km(p.rejoinPathM)} to ${km(p.rejoinAlongM)}" else "no way back"
+        val way = if (p.rejoinPathM != null || p.rejoinAlongM != null) "way back ${km(p.rejoinPathM)} (Karoo ${km(p.rejoinAlongM)})" else "no way back"
         val from = p.countFromM?.let { " · counting from ${km(it)} + ${km(p.extraM)}" } ?: ""
         return "Position: ${km(p.toGoM)} to go of ${km(p.routeM)} · on route ${p.onRoute ?: "?"} · $way$from"
     }

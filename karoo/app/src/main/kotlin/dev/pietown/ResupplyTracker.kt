@@ -164,7 +164,7 @@ class ResupplyTracker(
         } catch (e: IllegalArgumentException) {
             null
         }
-        Timber.i("Rejoin: ${rejoinPathM?.let { "%.1f km to route mile %.1f".format(it / 1000, (rejoinAlongM ?: 0.0) / 1609.344) } ?: "on route"}")
+        Timber.i("Rejoin: ${rejoinPathM?.let { "way back %.1f km (Karoo rejoinDistance %.1f km)".format(it / 1000, (rejoinAlongM ?: 0.0) / 1000) } ?: "on route"}")
         recompute()
     }
 
@@ -222,15 +222,19 @@ class ResupplyTracker(
         val toGo = toGoM
         val rejoinAt: Double?
         val extraM: Double
-        if (distance.lastDistanceM == null && total != null && toGo != null && toGo > total + 50) {
-            // Not at the route yet this ride, and the Karoo counts the ride to its start in the
-            // distance to go: start at mile 0, every stop that much further. (The Karoo's way back
-            // may join the route past its first stops; riders want to see those too.)
+        val wayBack = rejoinPathM ?: rejoinAlongM
+        if (wayBack != null && total != null && toGo != null) {
+            // The Karoo's distance to go = the way back + the route left from where it joins
+            // (seen on the device: rejoinDistance is the way back's length, not a route position).
+            rejoinAt = (total - (toGo - wayBack)).coerceIn(0.0, total)
+            extraM = wayBack
+        } else if (distance.lastDistanceM == null && total != null && toGo != null && toGo > total + 50) {
+            // Not at the route yet and no way back given: the extra distance to go is the ride to the start.
             rejoinAt = 0.0
             extraM = toGo - total
         } else {
-            rejoinAt = rejoinAlongM
-            extraM = if (rejoinAt != null) rejoinPathM ?: 0.0 else 0.0
+            rejoinAt = null
+            extraM = 0.0
         }
         position = Position(total, toGo, onRouteFlag, rejoinAlongM, rejoinPathM, rejoinAt, extraM)
         val along = rejoinAt ?: distance.lastDistanceM
