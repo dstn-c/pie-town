@@ -39,6 +39,7 @@ class MainActivity : Activity() {
 
     private lateinit var status: TextView
     private lateinit var updateLine: TextView
+    private lateinit var lineInfo: TextView
     private lateinit var check: Button
     private var shownRoute: Any? = null
 
@@ -67,6 +68,11 @@ class MainActivity : Activity() {
             setTextColor(Color.WHITE)
             textSize = 16f
             setPadding(0, pad, 0, pad / 2)
+        }
+        lineInfo = TextView(this).apply {
+            setTextColor(Color.rgb(0x9a, 0xa7, 0xaf))
+            textSize = 14f
+            setPadding(0, 0, 0, pad / 2)
         }
         check = Button(this).apply {
             text = "Check for update"
@@ -104,6 +110,7 @@ class MainActivity : Activity() {
             })
             addView(status)
             addView(updateLine)
+            addView(lineInfo)
             addView(reload)
             addView(check)
             addView(catalogLine)
@@ -188,7 +195,19 @@ class MainActivity : Activity() {
         super.onPause()
     }
 
+    private fun showLine() {
+        val i = NavigatedLine.info.value
+        lineInfo.text = if (i == null) "Navigated route: none received" else {
+            val t = DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(i.at)
+            val karoo = i.karooKm?.let { " (Karoo says %.1f km)".format(it) } ?: ""
+            "Navigated route: ${i.name ?: "unnamed"}\n" +
+                "%,d points · %.1f km%s%s\n".format(i.points, i.lineKm, karoo, if (i.reversed) " · reversed" else "") +
+                "${i.squares} map squares · received $t (#${i.changes})"
+        }
+    }
+
     private fun showUpdate() {
+        showLine()
         val u = RouteUpdater.status.value
         val time = u.at?.let { " · " + DateTimeFormatter.ofPattern("HH:mm:ss").withZone(ZoneId.systemDefault()).format(it) } ?: ""
         updateLine.text = "Updates: " + u.message + if (u.busy) "" else time

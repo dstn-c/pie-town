@@ -117,6 +117,7 @@ class ResupplyTracker(
     private fun onNavigation(nav: OnNavigationState) {
         val route = nav.state as? OnNavigationState.NavigationState.NavigatingRoute
         val newDistance = route?.routeDistance
+        NavigatedLine.update(route?.routePolyline, route?.name, route?.reversed ?: false, newDistance)
         if (newDistance == routeDistanceM && (route == null) == (profile == null)) return
         Timber.i("Navigation: route ${newDistance?.let { "%.1f km".format(it / 1000) } ?: "none"}")
         if (newDistance != routeDistanceM) {
