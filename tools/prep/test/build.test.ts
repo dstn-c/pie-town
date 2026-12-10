@@ -30,7 +30,7 @@ test("classify maps tags to categories", () => {
   assert.deepEqual(cats({ amenity: "fuel", "fuel:shop": "yes" }), ["food"]);
   assert.deepEqual(cats({ natural: "spring" }), ["water"]);
   assert.deepEqual(cats({ natural: "spring", drinking_water: "no" }), []);
-  assert.deepEqual(cats({ tourism: "camp_site" }), ["lodging"]);
+  assert.deepEqual(cats({ tourism: "camp_site", name: "Kelly Flats" }), ["lodging"]);
   assert.deepEqual(cats({ tourism: "camp_site", drinking_water: "yes" }), ["water", "lodging"]);
   assert.deepEqual(cats({ shop: "bicycle" }), ["bike"]);
   assert.deepEqual(cats({ amenity: "bench" }), []);
@@ -97,4 +97,14 @@ test("report lists missing and unparseable hours", () => {
   assert.deepEqual(report.invalidHours, [
     { id: "osm:node/8", name: "Spoke Shop", hours: "sometimes maybe", error: "unexpected token" },
   ]);
+});
+
+test("classify: bare unnamed campsites are dispersed (skipped); established ones are lodging", async () => {
+  const { classify } = await import("../src/classify.ts");
+  assert.deepEqual(classify({ tourism: "camp_site" }), []);
+  assert.deepEqual(classify({ tourism: "camp_site", toilets: "no" }), []);
+  assert.deepEqual(classify({ tourism: "camp_site", name: "Kelly Flats" }).map((c) => c.category), ["lodging"]);
+  assert.deepEqual(classify({ tourism: "camp_site", operator: "USFS" }).map((c) => c.category), ["lodging"]);
+  assert.deepEqual(classify({ tourism: "camp_site", drinking_water: "yes" }).map((c) => c.category).sort(), ["lodging", "water"]);
+  assert.deepEqual(classify({ tourism: "motel" }).map((c) => c.category), ["lodging"]);
 });

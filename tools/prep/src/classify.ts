@@ -28,6 +28,17 @@ const LODGING: Record<string, string> = {
   camp_site: "Campground",
 };
 
+/**
+ * Tags that mark an established campground. A bare `tourism=camp_site` with none of these
+ * (and no name) is a dispersed spot: no hours, water or supplies, so not a resupply stop.
+ * Same rule as the GPX POI import, which skips dispersed campsites.
+ */
+const CAMPGROUND_SIGNS = ["name", "operator", "fee", "reservation", "toilets", "drinking_water", "phone", "contact:phone", "website", "contact:website", "capacity", "opening_hours"];
+
+export function isEstablishedCampground(tags: Record<string, string>): boolean {
+  return CAMPGROUND_SIGNS.some((k) => tags[k] !== undefined && tags[k] !== "no");
+}
+
 export function classify(tags: Record<string, string>): Classified[] {
   const out: Classified[] = [];
   const add = (c: Classified) => {
@@ -55,7 +66,9 @@ export function classify(tags: Record<string, string>): Classified[] {
   }
 
   // Lodging
-  if (tourism && LODGING[tourism]) add({ category: "lodging", defaultName: LODGING[tourism], note: null });
+  if (tourism && LODGING[tourism] && (tourism !== "camp_site" || isEstablishedCampground(tags))) {
+    add({ category: "lodging", defaultName: LODGING[tourism], note: null });
+  }
 
   // Bike shops
   if (shop === "bicycle") add({ category: "bike", defaultName: "Bike shop", note: null });
