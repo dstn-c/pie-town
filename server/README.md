@@ -154,6 +154,15 @@ cases the Karoo falls back to the full file, downloaded in ≤ 90 kB pieces (wor
 After new server code arrives, double-click **`update.bat`**: it applies any new database
 migrations (answer `y` if asked) and deploys to the main site.
 
+## Look and feel
+
+The site follows the **Pie Town design system** (colours, type, components, voice; a design system
+artifact in Claude). `design/tokens.json` is a copy of its tokens; `npm run css` turns it into
+`public/css/tokens.css` (Daylight by default, Night with the device's dark mode). Components are
+the `pt-*` classes in `public/css/site.css`; fonts (Fraunces, Public Sans, IBM Plex Mono, OFL) are
+self-hosted in `public/fonts/`, so the pages' CSP stays `'self'`. Change a colour in the design
+system, copy its `tokens.json` here, run `npm run css`, deploy.
+
 ## Local development
 
 ```powershell

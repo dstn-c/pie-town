@@ -1,0 +1,14 @@
+/* Home page */
+.hero { padding: var(--space-12) 0 var(--space-8); }
+.hero h1 { margin: 0 0 var(--space-4); max-width: 14em; }
+.hero p { max-width: 36em; }
+.hero-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-6); }
+.sample .pt-stops { box-shadow: var(--shadow-card); }
+.sample-note { margin-top: var(--space-2); }
+.steps { margin-top: var(--space-12); }
+.steps ol { list-style: none; padding: 0; margin: var(--space-6) 0 0; display: grid; gap: var(--space-6); }
+.steps li { display: grid; grid-template-columns: 40px 1fr; gap: var(--space-4); align-items: start; }
+.steps li > svg { width: 40px; height: 40px; padding: 8px; background: var(--crust-soft); color: var(--crust); border-radius: var(--radius-md); }
+.steps h3 { margin: 0 0 var(--space-1); }
+.trust { margin-top: var(--space-12); }
+@media (max-width: 760px) { .hero { padding-top: var(--space-8); } .hero h1 { font-size: 40px; line-height: 44px; } }

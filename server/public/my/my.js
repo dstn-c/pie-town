@@ -12,7 +12,7 @@ let stravaPage = 1;
 
 function banner(msg, ok = false) {
   $("banner").textContent = msg;
-  $("banner").className = "banner" + (ok ? " ok" : "");
+  $("banner").className = "pt-banner " + (ok ? "pt-banner-ok" : "pt-banner-error");
   $("banner").hidden = !msg;
 }
 const say = (msg, cls = "") => { $("result").textContent = msg; $("result").className = "preview " + cls; };
@@ -51,7 +51,7 @@ function showMine(routes) {
     const state = r.published_at ? `v${r.current_version} on the Karoo list${r.changed_since ? " · changes not published" : ""}` : "not published yet";
     return `<li data-id="${esc(r.id)}"><div><div class="t">${esc(r.name)}</div>
       <div class="s">${r.stops} stops${r.length_mi ? ` · ${r.length_mi} mi` : ""} · ${state}${r.race_start ? ` · hours from ${esc(r.race_start)}` : ""}</div></div>
-      <div>${r.changed_since || !r.published_at ? `<button class="primary" data-act="publish">Publish</button> ` : ""}<button class="ghost" data-act="delete">Delete</button></div></li>`;
+      <div>${r.changed_since || !r.published_at ? `<button class="pt-btn pt-btn-primary" data-act="publish">Publish</button> ` : ""}<button class="pt-btn pt-btn-danger" data-act="delete">Delete</button></div></li>`;
   }).join("") : `<li class="dim">None yet. Add one below.</li>`;
 }
 
@@ -254,7 +254,7 @@ function renderFix() {
   const q = $("fixSearch").value.trim().toLowerCase();
   const missing = $("fixMissing").checked;
   const rows = fix.stops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
-  $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pend">your fix is waiting</span>` : ""}</div>
+  $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pt-status pt-status-unknown">Your fix is waiting</span>` : ""}</div>
     <div class="s">mi ${s.route_mile.toFixed(1)} · ${esc(s.category)}${s.closed ? " · closed" : ""} · ${s.hours ? esc(s.hours) : "no hours"}</div></div></li>`).join("")
     + (rows.length > 300 ? `<li class="dim">…${rows.length - 300} more: search to narrow down</li>` : "")
     || `<li class="dim">No stops match.</li>`;
@@ -295,7 +295,7 @@ async function fxPreview() {
       p.textContent = r.error;
       if (r.suggestion) {
         const b = document.createElement("button");
-        b.type = "button"; b.className = "ghost"; b.textContent = `Use “${r.suggestion}”`;
+        b.type = "button"; b.className = "pt-fix"; b.textContent = `Use “${r.suggestion}”`;
         b.addEventListener("click", () => { $("fxHours").value = r.suggestion; fxPreview(); });
         p.append(document.createElement("br"), b);
       }

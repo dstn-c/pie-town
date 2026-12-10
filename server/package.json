@@ -11,7 +11,8 @@
     "seed": "node --experimental-strip-types --no-warnings scripts/seed.ts",
     "deploy": "wrangler pages deploy --branch main",
     "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "css": "node --experimental-strip-types --no-warnings scripts/tokens-css.ts"
   },
   "dependencies": {
     "opening_hours": "^3.16.0"

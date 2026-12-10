@@ -1,10 +1,72 @@
 <!doctype html>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Pie Town</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:36rem;margin:3rem auto;padding:0 1rem;background:#14191d;color:#e9eef1}a{color:#e0a800}</style>
-<h1>Pie Town</h1>
-<p>Route data for the Pie Town Karoo extension: which resupply stops will be open when you get there.</p>
-<p><b><a href="/my/">Add your own route</a></b>: sign in with Strava, pick a saved route, and your Karoo can download it with its resupply stops.</p>
-<p style="color:#9aa7af;font-size:.9em"><a href="/admin/">Moderators</a></p>
-<p style="color:#9aa7af;font-size:.9em">Stop data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>, available under the Open Database License, plus edits by Pie Town riders.</p>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Pie Town · Resupply stops that'll be open when you get there</title>
+  <meta name="description" content="Pie Town shows bikepackers which food, water, lodging and bike stops along their route will be open when they arrive, on a Hammerhead Karoo, offline.">
+  <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/site.css">
+  <link rel="stylesheet" href="/css/home.css">
+</head>
+<body>
+  <header class="pt-header">
+    <div class="pt-header-inner">
+      <a class="pt-brand" href="/"><img class="mark-light" src="/img/mark.svg" alt=""><img class="mark-dark" src="/img/mark-on-dark.svg" alt="">Pie Town</a>
+      <nav class="pt-nav" aria-label="Main"><a href="#how">How it works</a><a href="/my/">My routes</a></nav>
+    </div>
+  </header>
+
+  <main class="pt-page">
+    <section class="hero">
+      <p class="pt-eyebrow">For bikepackers on a Hammerhead Karoo</p>
+      <h1 class="t-display-xl">Know which stops will be open when you get there.</h1>
+      <p class="t-body-lg dim">Pie Town puts the food, water, lodging and bike shops along your route on your Karoo, with their hours, and tells you which ones will still be open at your pace. It works offline, out where you need it.</p>
+      <div class="hero-actions">
+        <a class="pt-btn pt-btn-primary" href="/my/">Add your route</a>
+        <a class="pt-btn" href="#how">How it works</a>
+      </div>
+    </section>
+
+    <section class="sample" aria-label="Example: stops near Pie Town, New Mexico on the Tour Divide">
+      <ul class="pt-stops">
+        <li class="pt-stop">
+          <span class="pt-stop-mile">mi 2,291.4</span><span class="pt-stop-name">Pie-O-Neer</span><span class="pt-status pt-status-tight">Tight · closes 4:00</span>
+          <span class="pt-stop-meta"><span class="pt-tag"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3v8M5 3v4a2 2 0 0 0 4 0V3M7 11v10"/><path d="M17 21V3c-2.2 1.2-3 3.6-3 6.5V13h3"/></svg>Food</span><span class="pt-hours">Th-Su 08:00-16:00</span><span class="pt-source verified"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>Called by a rider</span></span>
+        </li>
+        <li class="pt-stop">
+          <span class="pt-stop-mile">mi 2,291.6</span><span class="pt-stop-name">Toaster House</span><span class="pt-status pt-status-open">Open</span>
+          <span class="pt-stop-meta"><span class="pt-tag"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20 12 5l9 15z"/><path d="M12 5v15M9.5 20 12 15l2.5 5"/><path d="M2 20h20"/></svg>Lodging</span><span class="pt-hours">24/7</span><span class="pt-source">From OpenStreetMap</span></span>
+        </li>
+        <li class="pt-stop">
+          <span class="pt-stop-mile">mi 2,358.9</span><span class="pt-stop-name">Spring</span><span class="pt-status pt-status-unknown">Unknown</span>
+          <span class="pt-stop-meta"><span class="pt-tag"><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5c3.2 4 5.5 7.2 5.5 10a5.5 5.5 0 0 1-11 0c0-2.8 2.3-6 5.5-10z"/><path d="M9.5 14.5a2.6 2.6 0 0 0 2.5 2.5"/></svg>Water</span><span>No hours · treat before drinking</span></span>
+        </li>
+      </ul>
+      <p class="dim small sample-note">Example only (the hours shown are made up): what a few stops near Pie Town, New Mexico look like on the Tour Divide.</p>
+    </section>
+
+    <section id="how" class="steps">
+      <h2 class="t-heading-1">How it works</h2>
+      <ol>
+        <li><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></svg><div><h3 class="t-heading-2">Add your route</h3><p class="dim">Sign in with Strava and pick a saved route, or upload a GPX. Pie Town finds every resupply stop within a kilometre of it.</p></div></li>
+        <li><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="16" r="3.5"/><circle cx="18" cy="16" r="3.5"/><path d="M6 16l4-7h5l3 7M10 9 8.5 6.5H7M15 9l-1.5-3H16M12 16l3-7"/></svg><div><h3 class="t-heading-2">Choose it on your Karoo</h3><p class="dim">Install the Pie Town extension, then <b>Pie Town → Choose a route</b>. It downloads through your phone; no cable, no Wi-Fi needed.</p></div></li>
+        <li><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><div><h3 class="t-heading-2">Ride</h3><p class="dim">The Resupply field shows the next open food and water, worked out from your pace and the climbing ahead. Updates arrive whenever you have signal.</p></div></li>
+      </ol>
+    </section>
+
+    <section class="trust pt-card">
+      <h2 class="t-heading-2">Where the hours come from</h2>
+      <p>Stop locations and most hours come from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>. Riders add what's missing: a phone call to a store, a note that a cafe closed for the season. A rider's fix goes live once a second rider reports the same thing or a moderator checks it, and every stop shows who checked its hours and when.</p>
+      <p class="dim">When nobody knows, Pie Town says <b>Unknown</b> rather than guess.</p>
+    </section>
+  </main>
+
+  <div class="pt-page">
+    <footer class="pt-footer">
+      Stop data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders. Route import powered by Strava. Named for Pie Town, New Mexico. <a href="/admin/">Moderators</a>
+    </footer>
+  </div>
+</body>
+</html>
