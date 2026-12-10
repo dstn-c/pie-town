@@ -25,6 +25,9 @@ export const onRequestDelete: PagesFunction<Env, any, { user: SessionUser }> = a
   const { results } = await env.DB.prepare("SELECT id FROM routes WHERE owner_id = ?").bind(u.id).all<{ id: string }>();
   await env.DB.batch([
     ...results.flatMap((r) => deleteRouteStatements(env, r.id)),
+    // History keeps their fixes (they describe the place) but not their tag.
+    env.DB.prepare("UPDATE changes SET by = replace(by, ?1, ?2) WHERE instr(by, ?1) > 0").bind(`${u.tag} (#${u.id})`, `Rider #${u.id}`),
+    env.DB.prepare("UPDATE stops SET updated_by = replace(updated_by, ?1, ?2) WHERE instr(updated_by, ?1) > 0").bind(`${u.tag} (#${u.id})`, `Rider #${u.id}`),
     env.DB.prepare("DELETE FROM sessions WHERE user_id = ?").bind(u.id),
     env.DB.prepare("DELETE FROM users WHERE id = ?").bind(u.id),
   ]);

@@ -1,0 +1,7 @@
+/* Long-form pages (privacy) */
+.prose { padding-top: var(--space-8); }
+.prose h1 { margin-bottom: var(--space-3); }
+.prose h2 { margin: var(--space-8) 0 var(--space-3); }
+.prose p, .prose li { max-width: 38em; }
+.prose ul { padding-left: 1.2em; margin: 0 0 var(--space-3); }
+.prose li { margin-bottom: var(--space-2); }

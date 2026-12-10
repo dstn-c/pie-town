@@ -42,3 +42,6 @@ form { display: grid; gap: var(--space-4); margin-top: var(--space-4); border-to
 .linkbtn { background: none; border: 0; padding: 0; font: inherit; color: var(--ink-muted); text-decoration: underline; cursor: pointer; }
 .linkbtn:hover { color: var(--ink); }
 #signedIn > p.small { margin-top: var(--space-2); }
+/* Strava's brand rules: links back to Strava data say "View on Strava" and look like links
+   (bold, underline or orange). Bold + underline in ink: Strava orange is only 3.3:1 on white. */
+.strava-link { font-weight: 700; color: var(--ink); text-decoration: underline; white-space: nowrap; font-size: 14px; }
