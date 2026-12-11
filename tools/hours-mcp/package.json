@@ -1,0 +1,17 @@
+{
+  "name": "@pie-town/hours-mcp",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Standalone MCP server and CLI for website-based POI opening_hours enrichment with 1-in-N human phone-verification sampling",
+  "type": "module",
+  "engines": {
+    "node": ">=22.6"
+  },
+  "scripts": {
+    "mcp": "node --experimental-strip-types --no-warnings src/mcp.ts",
+    "run": "node --experimental-strip-types --no-warnings src/mcp.ts run",
+    "audit": "node --experimental-strip-types --no-warnings src/mcp.ts audit",
+    "test": "node --experimental-strip-types --no-warnings --test \"test/*.test.ts\"",
+    "typecheck": "node ../prep/node_modules/typescript/bin/tsc -p ."
+  }
+}

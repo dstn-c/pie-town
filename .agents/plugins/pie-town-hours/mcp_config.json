@@ -1,0 +1,12 @@
+{
+  "mcpServers": {
+    "pie-town-hours": {
+      "command": "node",
+      "args": [
+        "--experimental-strip-types",
+        "--no-warnings",
+        "tools/hours-mcp/src/mcp.ts"
+      ]
+    }
+  }
+}
