@@ -22,6 +22,11 @@ class PieTownBg extends System.ServiceDelegate {
             return;
         }
 
+        if (!System.getDeviceSettings().phoneConnected) {
+            Background.exit("ERR|NO_PHONE");
+            return;
+        }
+
         var fromMile = 0.0f;
         var cachedRoute = Storage.getValue("feedRoute");
         if (cachedRoute instanceof String && (cachedRoute as String).equals(routeId)) {
@@ -55,19 +60,23 @@ class PieTownBg extends System.ServiceDelegate {
         responseCode as Number,
         data as Communications.ContentType or Null
     ) as Void {
-        if (responseCode != 200 || !(data instanceof String)) {
-            Background.exit(null);
+        if (responseCode != 200) {
+            Background.exit("ERR|HTTP " + responseCode.toString());
+            return;
+        }
+        if (!(data instanceof String)) {
+            Background.exit("ERR|BAD_TYPE");
             return;
         }
 
         var text = data as String;
         if (text.length() < 4) {
-            Background.exit(null);
+            Background.exit("ERR|BAD_FMT");
             return;
         }
         var prefix = text.substring(0, 3);
         if (prefix == null || !prefix.equals("v1|")) {
-            Background.exit(null);
+            Background.exit("ERR|BAD_FMT");
             return;
         }
 

@@ -26,6 +26,7 @@ class PieTownView extends WatchUi.DataField {
     private var _hasMatchingFeed as Boolean = false;
     private var _feedLastMile as Float = 0.0f;
     private var _stops as Array<ResupplyStop> = [] as Array<ResupplyStop>;
+    private var _lastErr as String = "";
 
     // Live ride state
     private var _currentMile as Float = 0.0f;
@@ -57,6 +58,7 @@ class PieTownView extends WatchUi.DataField {
             _currentMile = 0.0f;
             _lastSavedMile = -10.0f;
             Storage.deleteValue("lastMile");
+            Storage.deleteValue("lastErr");
         }
         reloadFromStorage();
         recomputeSummaries(effectiveSpeedMps(null));
@@ -114,8 +116,33 @@ class PieTownView extends WatchUi.DataField {
         }
 
         if (!_hasMatchingFeed) {
-            var syncLine = fitText(dc, "Syncing " + _routeId + "...", Graphics.FONT_XTINY, w - PAD_X * 2);
-            drawCenteredTwoLine(dc, w, h, "Pie Town", syncLine, fgColor, mutedColor);
+            var maxW = w - PAD_X * 2;
+            if (!System.getDeviceSettings().phoneConnected) {
+                drawCenteredThreeLine(
+                    dc, w, h,
+                    "Pie Town",
+                    fitText(dc, "Connect phone", Graphics.FONT_XTINY, maxW),
+                    fitText(dc, "to sync route", Graphics.FONT_XTINY, maxW),
+                    fgColor, mutedColor, mutedColor
+                );
+            } else if (_lastErr.length() > 0) {
+                var errColor = isDark ? Graphics.COLOR_RED : Graphics.COLOR_DK_RED;
+                drawCenteredThreeLine(
+                    dc, w, h,
+                    "Pie Town",
+                    fitText(dc, _routeId, Graphics.FONT_XTINY, maxW),
+                    fitText(dc, "Err: " + _lastErr, Graphics.FONT_XTINY, maxW),
+                    fgColor, mutedColor, errColor
+                );
+            } else {
+                drawCenteredThreeLine(
+                    dc, w, h,
+                    "Pie Town",
+                    fitText(dc, "Syncing...", Graphics.FONT_XTINY, maxW),
+                    fitText(dc, _routeId, Graphics.FONT_XTINY, maxW),
+                    fgColor, mutedColor, mutedColor
+                );
+            }
             return;
         }
 
@@ -335,6 +362,36 @@ class PieTownView extends WatchUi.DataField {
         dc.drawText(w / 2, topY + h1 + 2, f2, line2, Graphics.TEXT_JUSTIFY_CENTER);
     }
 
+    private function drawCenteredThreeLine(
+        dc as Dc,
+        w as Number,
+        h as Number,
+        line1 as String,
+        line2 as String,
+        line3 as String,
+        color1 as Graphics.ColorType,
+        color2 as Graphics.ColorType,
+        color3 as Graphics.ColorType
+    ) as Void {
+        var f1 = (h >= 72) ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+        var f2 = Graphics.FONT_XTINY;
+        var h1 = Graphics.getFontHeight(f1);
+        var h2 = Graphics.getFontHeight(f2);
+        var gap = (h >= 72) ? 2 : 1;
+        var totalH = h1 + h2 + h2 + gap * 2;
+        var topY = (h - totalH) / 2;
+        if (topY < 2) {
+            topY = 2;
+        }
+
+        dc.setColor(color1, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, topY, f1, line1, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(color2, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, topY + h1 + gap, f2, line2, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(color3, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, topY + h1 + h2 + gap * 2, f2, line3, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
     //! Truncate text with ".." so it stays within maxW pixels.
     private function fitText(
         dc as Dc,
@@ -381,6 +438,12 @@ class PieTownView extends WatchUi.DataField {
         _hasMatchingFeed = false;
         _feedLastMile = 0.0f;
         _stops = [] as Array<ResupplyStop>;
+        _lastErr = "";
+
+        var storedErr = Storage.getValue("lastErr");
+        if (storedErr instanceof String) {
+            _lastErr = storedErr as String;
+        }
 
         if (_routeId.length() == 0) {
             return;

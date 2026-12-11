@@ -11,7 +11,7 @@ import Toybox.WatchUi;
 //! Annotated (:background) because AppBase hosts both getInitialView() and getServiceDelegate().
 (:background)
 class PieTownApp extends Application.AppBase {
-    private const SYNC_INTERVAL_SEC = 10 * 60;
+    private const SYNC_INTERVAL_SEC = 5 * 60;
 
     private var _view as PieTownView?;
 
@@ -40,14 +40,32 @@ class PieTownApp extends Application.AppBase {
     (:typecheck(disableBackgroundCheck))
     public function onBackgroundData(data as PersistableType) as Void {
         if (!(data instanceof String)) {
+            scheduleSync();
             return;
         }
         var text = data as String;
         if (text.length() < 4) {
+            scheduleSync();
             return;
         }
+        var errPrefix = text.substring(0, 4);
+        if (errPrefix != null && errPrefix.equals("ERR|")) {
+            var errMsg = (text.length() > 4) ? text.substring(4, text.length()) : "UNKNOWN";
+            if (errMsg == null || errMsg.length() == 0) {
+                errMsg = "UNKNOWN";
+            }
+            Storage.setValue("lastErr", errMsg);
+            var errView = _view;
+            if (errView != null) {
+                errView.onFeedUpdated();
+            }
+            scheduleSync();
+            return;
+        }
+
         var prefix = text.substring(0, 3);
         if (prefix == null || !prefix.equals("v1|")) {
+            scheduleSync();
             return;
         }
 
@@ -61,6 +79,7 @@ class PieTownApp extends Application.AppBase {
             Storage.deleteValue("lastMile");
         }
 
+        Storage.deleteValue("lastErr");
         Storage.setValue("feedText", text);
         Storage.setValue("feedRoute", feedRoute);
         Storage.setValue("feedAtMin", Time.now().value() / 60);
@@ -69,6 +88,7 @@ class PieTownApp extends Application.AppBase {
         if (view != null) {
             view.onFeedUpdated();
         }
+        scheduleSync();
     }
 
     (:typecheck(disableBackgroundCheck))
@@ -80,7 +100,7 @@ class PieTownApp extends Application.AppBase {
         }
     }
 
-    //! Register a 10-minute temporal background event when routeId is configured.
+    //! Register a 5-minute temporal background event (immediate on first sync) when routeId is configured.
     private function scheduleSync() as Void {
         if (!(Toybox.System has :ServiceDelegate)) {
             return;
@@ -93,6 +113,24 @@ class PieTownApp extends Application.AppBase {
             }
             return;
         }
+
+        var now = Time.now();
+        var lastTime = Background.getLastTemporalEventTime();
+        if (lastTime == null || now.subtract(lastTime).value() >= SYNC_INTERVAL_SEC) {
+            try {
+                Background.registerForTemporalEvent(now);
+                return;
+            } catch (ex instanceof Background.InvalidBackgroundTimeException) {
+                try {
+                    Background.registerForTemporalEvent(new Time.Duration(SYNC_INTERVAL_SEC));
+                } catch (ex2) {
+                }
+                return;
+            } catch (ex) {
+                return;
+            }
+        }
+
         try {
             Background.registerForTemporalEvent(new Time.Duration(SYNC_INTERVAL_SEC));
         } catch (ex instanceof Background.InvalidBackgroundTimeException) {
