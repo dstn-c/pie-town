@@ -10,5 +10,5 @@ call npm run seed -- "%FILE%" --remote > seed.log 2>&1
 set RC=%ERRORLEVEL%
 type seed.log
 echo.
-if %RC%==0 (echo Done. Open https://pie-town-routes.pages.dev/admin/ and press Publish.) else (echo Failed with code %RC%. See seed.log)
+if %RC%==0 (echo Done. Open https://pietown.bike/admin/ and press Publish.) else (echo Failed with code %RC%. See seed.log)
 pause

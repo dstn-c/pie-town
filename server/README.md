@@ -52,8 +52,9 @@ The admin API refuses every request until this is done.
    gives `<team>.cloudflareaccess.com`) and the **Free** plan (up to 50 users).
 2. **Access → Applications → Add an application → Self-hosted.**
    - Name: `Pie Town admin`
-   - Add two public hostnames: `pie-town-routes.pages.dev` with path `admin`, and
-     `pie-town-routes.pages.dev` with path `api`.
+   - Add public hostnames with paths `admin` and `api` for each of `pietown.bike`,
+     `www.pietown.bike`, `pie-town-routes.pages.dev` and `*.pie-town-routes.pages.dev`
+     (the last covers preview deployments).
    - Policy: **Allow**, Include → **Emails** → your email address.
    - Login methods: **One-time PIN** is enough (a code emailed to you).
 3. Open the application's overview and copy the **Application Audience (AUD) Tag**.
@@ -62,7 +63,7 @@ The admin API refuses every request until this is done.
    ACCESS_TEAM_DOMAIN = "<team>.cloudflareaccess.com"
    ACCESS_AUD = "<the AUD tag>"
    ```
-5. `npx wrangler pages deploy --branch main` again. Open https://pie-town-routes.pages.dev/admin/, sign in
+5. `npx wrangler pages deploy --branch main` again. Open https://pietown.bike/admin/, sign in
    with the emailed code, and the route list loads.
 
 Both locks matter: Access keeps strangers away from the page, and every API call also checks
@@ -110,8 +111,9 @@ server saves the route under the rider's account and publishes it to the route l
   accounts on their next sign-in.
 
 Setup (once):
-1. Strava app at strava.com/settings/api: website `https://pie-town-routes.pages.dev`,
-   callback domain `pie-town-routes.pages.dev`. Its Client ID is in `wrangler.toml`.
+1. Strava app at strava.com/settings/api: website `https://pietown.bike`,
+   callback domain `pietown.bike`. Sign-in only works on that domain (the redirect uses the
+   address the rider is on). Its Client ID is in `wrangler.toml`.
 2. **`strava-secret.bat`**: paste the Client Secret (stored as a Cloudflare secret).
 3. **`update.bat`** (applies migration 0005 and deploys).
 

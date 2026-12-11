@@ -54,7 +54,7 @@ async function reverseGeocodeNominatim(lat: number, lon: number): Promise<string
     headers: {
       Accept: "application/json",
       "Accept-Language": "en",
-      "User-Agent": "PieTownMobile/1.0 (+https://pie-town-routes.pages.dev)",
+      "User-Agent": "PieTownMobile/1.0 (+https://pietown.bike)",
     },
   });
   if (!res.ok) {

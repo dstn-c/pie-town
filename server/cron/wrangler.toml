@@ -10,5 +10,5 @@ workers_dev = false
 crons = ["23 * * * *"]
 
 [vars]
-SITE_URL = "https://pie-town-routes.pages.dev"
+SITE_URL = "https://pietown.bike"
 # CRON_SECRET: a secret, the same value as the Pages project's CRON_SECRET (cron-setup.bat).

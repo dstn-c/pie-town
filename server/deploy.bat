@@ -7,5 +7,5 @@ call npx wrangler pages deploy --branch main > deploy.log 2>&1
 set RC=%ERRORLEVEL%
 type deploy.log
 echo.
-if %RC%==0 (echo Done. Open https://pie-town-routes.pages.dev/admin/) else (echo Deploy failed with code %RC%. See deploy.log)
+if %RC%==0 (echo Done. Open https://pietown.bike/admin/) else (echo Deploy failed with code %RC%. See deploy.log)
 pause

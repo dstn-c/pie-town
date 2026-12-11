@@ -8,8 +8,8 @@ set ROUTE=%~1
 if "%ROUTE%"=="" set ROUTE=tour-divide-2027
 set ADB=%LOCALAPPDATA%\Android\Sdk\platform-tools\adb.exe
 set OUT=%TEMP%\pie-town-%ROUTE%.json
-echo Downloading the latest %ROUTE% from pie-town-routes.pages.dev ...
-powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $base='https://pie-town-routes.pages.dev/%ROUTE%/'; $m = Invoke-RestMethod ($base + 'latest.json') -Headers @{'Cache-Control'='no-cache'}; Invoke-WebRequest ($base + $m.file) -OutFile '%OUT%' -UseBasicParsing; $len=(Get-Item '%OUT%').Length; if ($len -ne $m.bytes) { throw ('size ' + $len + ' != ' + $m.bytes) }; $sha=(Get-FileHash '%OUT%' -Algorithm SHA256).Hash.ToLower(); if ($sha -ne $m.sha256) { throw 'sha256 mismatch' }; Write-Host ('Got ' + $m.file + ' (v' + $m.version + ', ' + [math]::Round($len/1024) + ' KB), checksum ok')"
+echo Downloading the latest %ROUTE% from pietown.bike ...
+powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $base='https://pietown.bike/%ROUTE%/'; $m = Invoke-RestMethod ($base + 'latest.json') -Headers @{'Cache-Control'='no-cache'}; Invoke-WebRequest ($base + $m.file) -OutFile '%OUT%' -UseBasicParsing; $len=(Get-Item '%OUT%').Length; if ($len -ne $m.bytes) { throw ('size ' + $len + ' != ' + $m.bytes) }; $sha=(Get-FileHash '%OUT%' -Algorithm SHA256).Hash.ToLower(); if ($sha -ne $m.sha256) { throw 'sha256 mismatch' }; Write-Host ('Got ' + $m.file + ' (v' + $m.version + ', ' + [math]::Round($len/1024) + ' KB), checksum ok')"
 if errorlevel 1 (echo Download failed. & pause & exit /b 1)
 echo Pushing to the Karoo ...
 "%ADB%" push "%OUT%" /sdcard/Android/data/dev.pietown/files/route.json
