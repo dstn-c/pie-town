@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Privacy · Pie Town</title>
-  <meta name="description" content="What Pie Town keeps about you, what it reads from Strava, and how to delete it.">
+  <meta name="description" content="What Pie Town keeps about you, how email and Strava sign-in work, and how to delete your account.">
   <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/site.css">
@@ -21,25 +21,26 @@
   <main class="pt-page prose">
     <h1 class="t-display">Privacy</h1>
     <p class="t-body-lg dim">Pie Town keeps as little about you as it can and still let you add routes and fix stop hours. This page lists all of it.</p>
-    <p class="dim small">Last updated December 10, 2026.</p>
+    <p class="dim small">Last updated December 11, 2026.</p>
 
     <h2 class="t-heading-1">In short</h2>
     <ul>
-      <li>No names, no email address, no profile photo. You're a random tag, like “Rider 3F9A”.</li>
-      <li>Pie Town reads your saved Strava routes only when you ask, and never posts to Strava.</li>
+      <li>No names, no stored email address, no profile photo. You're a random tag, like “Rider 3F9A”.</li>
+      <li>If you sign in by email, Pie Town emails a one-time 15-minute link and throws your address away.</li>
+      <li>If you sign in with Strava, Pie Town reads your saved routes only when you ask and never posts to Strava.</li>
       <li>No ads, no analytics, no tracking cookies.</li>
       <li>You can delete your account and your routes at any time.</li>
     </ul>
 
     <h2 class="t-heading-1">Your account</h2>
-    <p>When you connect with Strava, Strava tells Pie Town your athlete number and name. Pie Town <b>throws the name away</b> and keeps:</p>
+    <p>You can sign in with either an email link or Strava. Either way, Pie Town keeps as little as possible:</p>
     <ul>
       <li><b>A rider tag</b> made up at random (“Rider 3F9A”). It's what moderators, the change history and the Karoo route list show.</li>
-      <li><b>A scrambled form of your Strava athlete number</b> (a keyed hash), so you get the same account next time. On its own it can't be turned back into your Strava account.</li>
-      <li><b>Your Strava sign-in keys</b>, encrypted, so Pie Town can list your routes when you ask. Your athlete number is stored only inside this encrypted record.</li>
+      <li><b>If you sign in by email:</b> Pie Town sends a one-time 15-minute sign-in link via <a href="https://resend.com/legal/privacy-policy">Resend</a>, <b>throws your email address away</b>, and stores only a scrambled form of it (a keyed HMAC hash, so you get the same “Rider XXXX” account next time) plus a short-lived hashed login token that is deleted the moment you use it.</li>
+      <li><b>If you connect with Strava:</b> Strava tells Pie Town your athlete number and name. Pie Town <b>throws the name away</b> and keeps a scrambled form of your athlete number (a keyed hash, so you get the same account next time) plus your encrypted Strava sign-in keys (which hold your athlete number so Pie Town can list your routes when you ask).</li>
       <li>When the account was made and last used, and whether a moderator has marked it trusted or blocked.</li>
     </ul>
-    <p>Signing in sets one cookie, <code>pt_session</code>, which keeps you signed in for 30 days (plus a short-lived one while you sign in). Pie Town stores only a scrambled copy of it.</p>
+    <p>Signing in sets one cookie, <code>pt_session</code>, which keeps you signed in for 30 days (plus a short-lived cookie during Strava sign-in). Pie Town stores only a scrambled copy of it.</p>
 
     <h2 class="t-heading-1">What Pie Town reads from Strava</h2>
     <p>Pie Town asks Strava for permission to read your routes, including private ones (Strava's <code>read</code> and <code>read_all</code> permissions). It uses that to:</p>
@@ -60,20 +61,20 @@
     <p>The Pie Town extension on your Hammerhead Karoo downloads route files and route updates. It doesn't send anything about you or your rides, and Pie Town doesn't keep track of which Karoo downloads what.</p>
 
     <h2 class="t-heading-1">Where it's kept</h2>
-    <p>Pie Town runs on Cloudflare (the website, the database and the files). Like any website, Cloudflare sees your IP address when you visit and handles that under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. Pie Town adds no analytics or ads.</p>
+    <p>Pie Town runs on Cloudflare (the website, the database and the files). Like any website, Cloudflare sees your IP address when you visit and handles that under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. If you use email sign-in, <a href="https://resend.com/legal/privacy-policy">Resend</a> delivers the one-time sign-in email. Pie Town adds no analytics or ads.</p>
     <p>Stop locations and most hours come from <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>; nothing about you goes to OpenStreetMap.</p>
 
     <h2 class="t-heading-1">Deleting your account</h2>
-    <p>On <a href="/my/">My routes</a>, choose <b>Delete my account and routes</b>. Pie Town then:</p>
+    <p>On <a href="/my/">Fix a stop</a>, choose <b>Delete my account and routes</b>. Pie Town then:</p>
     <ul>
-      <li>disconnects from Strava and deletes your sign-in keys,</li>
+      <li>if you signed in with Strava, disconnects from Strava and deletes your sign-in keys,</li>
       <li>deletes your account, your sessions and your routes (they leave the Karoo route list; Karoos that already downloaded one keep their copy), and</li>
       <li>keeps the fixes you made to shared stops, because they describe the place, not you. In the history your tag is replaced by a plain rider number.</li>
     </ul>
     <p>Delete a single route from the same page with its <b>Delete</b> button.</p>
 
     <h2 class="t-heading-1">Questions</h2>
-    <p>Email <a href="mailto:privacy@dustinchristy.com">privacy@dustinchristy.com</a> to ask what Pie Town has about your account, to have something corrected or removed, or about anything on this page.</p>
+    <p>Email <a href="mailto:privacy@pietown.bike">privacy@pietown.bike</a> to ask what Pie Town has about your account, to have something corrected or removed, or about anything on this page.</p>
 
     <h2 class="t-heading-1">Changes</h2>
     <p>If this changes, the date at the top changes with it, and anything that keeps more about you will be explained here before it starts.</p>

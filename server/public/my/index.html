@@ -25,8 +25,21 @@
 
   <section id="signedOut" class="pt-card" hidden>
     <h2 class="t-heading-1">Sign in to fix a stop's hours</h2>
-    <p>You don't need an account or a route list to ride with Pie Town — your Karoo already finds food, water, lodging and bike stops on whatever route you navigate. Sign in with Strava to add a store's hours, leave a note, or mark a place closed for every rider passing through.</p>
-    <p class="dim">Pie Town never posts to Strava and doesn't keep your name: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see. <a href="/privacy/">What Pie Town keeps</a></p>
+    <p>You don't need an account or a route list to ride with Pie Town — your Karoo already finds food, water, lodging and bike stops on whatever route you navigate. Sign in with email or Strava to add a store's hours, leave a note, or mark a place closed for every rider passing through.</p>
+    <p class="dim">Pie Town doesn't store your email address or name, and never posts to Strava: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see. <a href="/privacy/">What Pie Town keeps</a></p>
+
+    <form id="emailForm" class="auth-email">
+      <div class="row">
+        <label>Sign in with email
+          <input class="pt-input" id="emailInput" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        </label>
+        <button type="submit" id="emailSend" class="pt-btn pt-btn-primary">Send sign-in link</button>
+      </div>
+      <div id="emailMsg" class="preview dim" role="status" hidden></div>
+    </form>
+
+    <div class="auth-or" aria-hidden="true"><span>or</span></div>
+
     <a class="strava-connect" href="/auth/strava/start"><img src="/img/strava/connect-with-strava-orange.svg" width="237" height="48" alt="Connect with Strava"></a>
   </section>
 

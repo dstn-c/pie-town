@@ -234,11 +234,16 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
 - [~] 4. Regions screen: download whole states before a trip; refresh when online. Built:
   regions.json at deploy (state bounding boxes), Regions screen on the Karoo, offline fixes
   fall back to any saved fixes for the squares
-- [~] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in.
+- [x] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in.
   Done: `/my/` reworked around fixing stops first (with local browser-only GPX stop lookup via
   `/tiles/v2/` + `/fixes` + `/papi/stops/lookup`), shared route publishing tucked into an optional
-  drawer, and home page updated with Karoo GitHub Releases download link + sideload instructions.
-  Still to do: email sign-in.
+  drawer, home page updated with Karoo GitHub Releases download link + sideload instructions, and
+  privacy-preserving passwordless email magic-link sign-in via Resend (`/auth/email/start` +
+  `/auth/email/callback`, `0011_email_auth.sql`, zero raw emails stored in D1). Stop-map tiles
+  also moved to Cloudflare R2 (`pie-town-tiles`, `v2/` prefix, served via `/tiles/v2/[[path]].ts`
+  with `ASSETS` fallback) with an incremental uploader (`server/scripts/upload-tiles.mjs` /
+  `tiles-upload.bat`) and expanded region coverage for all 50 US states + DC and 13 Canadian
+  provinces/territories (`regions.mjs` + `osm-extract.ts` presets).
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
 
 ## 5d. Later: other devices (parked 2026-12-10)
@@ -373,6 +378,8 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-10 | **Other devices parked (§5d).** Phone app (Expo, iOS + Android from one codebase) and a Garmin Connect IQ field come after on-device matching is finished and ridden; COROS and Wahoo allow no on-device apps | Bigger wins first; the phone app would reuse tools/prep's TypeScript |
 | 2026-12-10 | **Hours the Karoo can't read are precomputed at deploy, per square.** update.bat runs opening_hours.js over the ~4% of stops the device parser rejects (a JS copy of its grammar decides which) and writes 120 days of spans per square; the Karoo uses them first, else its own parser | No Worker CPU limits at deploy; files stay small (largest 63 KB); deploy at least every few months to keep them current. Riders' fixed hours still use the device parser |
 | 2026-12-11 | Custom domain **pietown.bike** (Cloudflare DNS, Pages custom domain, apex + www) is the public address: `PUBLIC_BASE_URL`, the cron's `SITE_URL`, the Karoo app's catalog/tiles/fixes URLs, the phone app and the docs use it. `pie-town-routes.pages.dev` stays live, so Karoos on older builds and route files published before this keep working. Access covers `/admin` + `/api` on both domains; Strava's callback domain is `pietown.bike`. |
+| 2026-12-11 | **Stop-map tiles move to R2 (`pie-town-tiles`, `v2/`) with incremental uploads + all 64 US/Canada regions.** Pages Functions serve `/tiles/v2/*` from R2 (with ETag/304, HEAD, CORS, and `ASSETS` fallback); `server/tiles-upload.bat` (`upload-tiles.mjs`) uploads only changed files by SHA-256 manifest, putting `index.json`/`squares.txt`/`regions.json` last so code deploys (`update.bat`) stay fast. `regions.mjs` covers all 50 US states + DC and 13 Canadian provinces/territories. | Scaling beyond Tour Divide states outgrows Pages' 20k static asset limit; separating tile uploads keeps deploys fast and safe |
+| 2026-12-11 | **Privacy-preserving passwordless email sign-in (Resend).** `POST /auth/email/start` + `GET /auth/email/callback` send a 15-minute single-use magic link via Resend, discard the raw email address, and store only a keyed HMAC hash (`provider='email'`, `provider_id=h1:…`) plus a SHA-256 hashed login token deleted atomically on use (5/60m rate limit, same-origin CSRF check, local dev `devLink`). Contact addresses moved to `support@pietown.bike` / `privacy@pietown.bike`. | Lets riders fix stops without a Strava account while keeping Pie Town's zero-PII guarantee |
 
 ---
 

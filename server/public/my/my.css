@@ -61,3 +61,9 @@ details.drawer summary.drawer-head > span:first-child { display: inline-flex; al
 .strava-connect img { height: 48px; width: auto; }
 .powered { margin: var(--space-3) 0 0; line-height: 0; }
 .powered img { height: 15px; width: auto; }
+
+/* Email magic-link sign-in card layout */
+.auth-email { max-width: 34rem; gap: var(--space-3); }
+.auth-email .row { align-items: end; }
+.auth-or { display: flex; align-items: center; gap: var(--space-3); max-width: 34rem; margin: var(--space-5) 0; color: var(--ink-muted); font-size: 14px; }
+.auth-or::before, .auth-or::after { content: ""; flex: 1; height: 1px; background: var(--line); }

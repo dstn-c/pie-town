@@ -1,4 +1,4 @@
-// "Fix a stop" (/my/, PLAN §5c step 5): riders sign in with Strava, find stops along a
+// "Fix a stop" (/my/, PLAN §5c step 5): riders sign in with email or Strava, find stops along a
 // shared route or a local GPX file (matched in the browser, never uploaded), and send hours,
 // notes or closure fixes that help every device. Publishing a shared route is optional below.
 import { cellOf, matchGpx } from "../js/match.js";
@@ -12,6 +12,7 @@ let found = null;
 let gpxText = null;
 let stravaPage = 1;
 let stravaLoaded = false;
+let currentProvider = null;
 let tileIndexPromise = null;
 
 function parseCoord(raw, min, max) {
@@ -69,8 +70,13 @@ function askToReconnect(message) {
   b.hidden = false;
   b.replaceChildren(document.createTextNode(message + " "));
   const link = document.createElement("a");
-  link.href = "/auth/strava/start";
-  link.textContent = "Reconnect with Strava";
+  if (currentProvider === "strava") {
+    link.href = "/auth/strava/start";
+    link.textContent = "Reconnect with Strava";
+  } else {
+    link.href = "/my/";
+    link.textContent = "Sign in again";
+  }
   b.append(link);
 }
 const say = (msg, cls = "") => { $("result").textContent = msg; $("result").className = "preview " + cls; };
@@ -104,16 +110,54 @@ async function start() {
     me = await api("/papi/me");
   } catch (e) {
     if (e.status !== 401) banner("Couldn't load: " + e.message);
-    else if (pendingStop && !q.get("error")) banner("Sign in with Strava to fix that stop — it will open right after.", true);
+    else if (pendingStop && !q.get("error")) banner("Sign in to fix that stop — it will open right after.", true);
     $("signedOut").hidden = false;
     return;
   }
-  $("who").textContent = `Signed in with Strava · you appear as ${me.user.tag}`;
+  currentProvider = me.user.provider;
+  $("who").textContent = currentProvider === "email"
+    ? `Signed in by email · you appear as ${me.user.tag}`
+    : `Signed in with Strava · you appear as ${me.user.tag}`;
+  if (currentProvider !== "strava") {
+    $("tabStrava").hidden = true;
+    $("paneStrava").hidden = true;
+    $("tabStrava").classList.remove("on");
+    $("tabGpx").classList.add("on");
+    $("paneGpx").hidden = false;
+  }
   $("signedIn").hidden = false;
   showMine(me.routes);
   const routesPromise = loadFixRoutes(me.routes, { keepForm: !!pendingStop });
   if (pendingStop) openDeepLinkedStop(pendingStop, routesPromise);
 }
+
+$("emailForm").addEventListener("submit", async (ev) => {
+  ev.preventDefault();
+  const email = $("emailInput").value.trim();
+  const msg = $("emailMsg");
+  const btn = $("emailSend");
+  if (!email) return;
+  btn.disabled = true;
+  msg.className = "preview dim";
+  msg.textContent = "Sending sign-in link…";
+  msg.hidden = false;
+  try {
+    const r = await post("/auth/email/start", { email });
+    msg.className = "preview ok";
+    msg.replaceChildren(document.createTextNode(r.message || "Check your email for a sign-in link (good for 15 minutes)."));
+    if (typeof r.devLink === "string" && (r.devLink.startsWith("/") || r.devLink.startsWith(location.origin + "/"))) {
+      const link = document.createElement("a");
+      link.href = r.devLink;
+      link.textContent = "Open local sign-in link";
+      msg.append(document.createElement("br"), link);
+    }
+  } catch (e) {
+    msg.className = "preview err";
+    msg.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+  }
+});
 
 function showMine(routes) {
   $("mineCount").textContent = routes.length ? `${routes.length} ${routes.length === 1 ? "route" : "routes"}` : "";
@@ -132,7 +176,7 @@ async function refreshMine() {
 }
 
 $("routesDrawer").addEventListener("toggle", () => {
-  if ($("routesDrawer").open && !stravaLoaded) {
+  if ($("routesDrawer").open && currentProvider === "strava" && !stravaLoaded) {
     stravaLoaded = true;
     loadStrava();
   }
@@ -221,6 +265,7 @@ $("gpxFile").addEventListener("change", async () => {
 
 for (const [tab, pane] of [["tabStrava", "paneStrava"], ["tabGpx", "paneGpx"]]) {
   $(tab).addEventListener("click", () => {
+    if (pane === "paneStrava" && currentProvider !== "strava") return;
     for (const t of ["tabStrava", "tabGpx"]) $(t).classList.toggle("on", t === tab);
     $("paneStrava").hidden = pane !== "paneStrava";
     $("paneGpx").hidden = pane !== "paneGpx";
@@ -659,7 +704,10 @@ $("fixForm").addEventListener("submit", async (ev) => {
 
 $("logout").addEventListener("click", async () => { clearPendingStop(); await post("/auth/logout"); location.href = "/my/"; });
 $("deleteMe").addEventListener("click", async () => {
-  if (!confirm("Delete your Pie Town account? Your routes leave the Karoo route list and Pie Town disconnects from Strava. Shared stop info stays.")) return;
+  const prompt = currentProvider === "strava"
+    ? "Delete your Pie Town account? Your routes leave the Karoo route list and Pie Town disconnects from Strava. Shared stop info stays."
+    : "Delete your Pie Town account? Your routes leave the Karoo route list and your sign-in session is removed. Shared stop info stays.";
+  if (!confirm(prompt)) return;
   const r = await api("/papi/me", { method: "DELETE" });
   location.href = "/my/?msg=" + encodeURIComponent(`Account deleted (${r.deletedRoutes} routes).`);
 });
