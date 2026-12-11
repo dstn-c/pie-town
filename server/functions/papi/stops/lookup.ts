@@ -5,7 +5,8 @@ import { json, problem, type Env } from "../../../src/env.ts";
 import type { ImportStop } from "../../../src/imports.ts";
 import type { StopRow } from "../../../src/publish.ts";
 import type { SessionUser } from "../../../src/session.ts";
-import { CELL, cellOf, indexTile, stopFromTile, TILE_FORMAT } from "../../../src/verify.ts";
+import { getTileText, hasTileSource, type TileEnv } from "../../../src/tiles.ts";
+import { CELL, cellOf, indexTile, stopFromTile } from "../../../src/verify.ts";
 
 const OSM_ID = /^osm:(node|way|relation)\/(\d{1,15})(?:#(food|water|lodging|bike))?(#p[2-9])?$/;
 
@@ -57,7 +58,7 @@ export function tileExtrasForId(tile: ReturnType<typeof indexTile>, id: string):
 }
 
 export async function lookupOsmTileStop(
-  env: Pick<Env, "ASSETS">,
+  env: TileEnv,
   requestUrl: string,
   id: string,
   lat: number,
@@ -65,12 +66,12 @@ export async function lookupOsmTileStop(
 ): Promise<TileLookupResult> {
   const cell = cellOf(lat, lon);
   if (!CELL.test(cell)) return { ok: false, status: 400, error: "Invalid coordinates" };
-  if (typeof env.ASSETS?.fetch !== "function") return { ok: false, status: 404, error: `No stop ${id}` };
-  const res = await env.ASSETS.fetch(new URL(`/tiles/v${TILE_FORMAT}/${cell}.json`, requestUrl));
-  if (!res.ok) return { ok: false, status: 404, error: `No stop ${id} (no stop map at ${cell})` };
+  if (!hasTileSource(env)) return { ok: false, status: 404, error: `No stop ${id}` };
+  const tileText = await getTileText(env, `${cell}.json`, requestUrl);
+  if (tileText === null) return { ok: false, status: 404, error: `No stop ${id} (no stop map at ${cell})` };
   let tile: ReturnType<typeof indexTile>;
   try {
-    tile = indexTile(await res.text());
+    tile = indexTile(tileText);
   } catch {
     return { ok: false, status: 404, error: `No stop ${id}` };
   }
@@ -110,7 +111,7 @@ export const onRequestGet: PagesFunction<Env, any, { user: SessionUser }> = asyn
 
   if (stop) {
     let extras: TileExtras = { phone: null, website: null, town: null };
-    if (stop.id.startsWith("osm:") && typeof env.ASSETS?.fetch === "function") {
+    if (stop.id.startsWith("osm:") && hasTileSource(env)) {
       const lat = isValidLatLon(stop.lat, stop.lon) ? stop.lat : coords && coords !== "invalid" ? coords.lat : null;
       const lon = isValidLatLon(stop.lat, stop.lon) ? stop.lon : coords && coords !== "invalid" ? coords.lon : null;
       if (lat !== null && lon !== null) {

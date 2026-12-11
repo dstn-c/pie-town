@@ -12,6 +12,10 @@ database_name = "pie-town"
 database_id = "6ecaf01e-28a3-480e-bddd-b2cb7545b5bb"
 migrations_dir = "migrations"
 
+[[r2_buckets]]
+binding = "TILES"
+bucket_name = "pie-town-tiles"
+
 [vars]
 # The address Karoos are told to update from, whatever host a publish ran on (preview and old
 # deployment hosts would otherwise end up in route files).

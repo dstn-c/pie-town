@@ -6,7 +6,8 @@ import { json, problem, type Env } from "../../../../src/env.ts";
 import { IMPORT_CHUNK, ROUTE_MAX_STOPS, storeStops } from "../../../../src/imports.ts";
 import { ownedRoute } from "../../../../src/owned.ts";
 import type { SessionUser } from "../../../../src/session.ts";
-import { CELL, indexTile, stopFromTile, TILE_FORMAT } from "../../../../src/verify.ts";
+import { getTileText } from "../../../../src/tiles.ts";
+import { CELL, indexTile, stopFromTile } from "../../../../src/verify.ts";
 
 export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = async ({ env, data, params, request }) => {
   const routeId = String(params.routeId);
@@ -26,9 +27,9 @@ export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = asy
   const placed = await env.DB.prepare("SELECT COUNT(*) AS n FROM route_stops WHERE route_id = ?").bind(routeId).first<{ n: number }>();
   if ((placed?.n ?? 0) + body.entries.length > ROUTE_MAX_STOPS) return problem(413, `A route can have up to ${ROUTE_MAX_STOPS} stops`);
 
-  const res = await env.ASSETS.fetch(new URL(`/tiles/v${TILE_FORMAT}/${cell}.json`, request.url));
-  if (!res.ok) return problem(400, `No stop map at ${cell}`);
-  const tile = indexTile(await res.text());
+  const tileText = await getTileText(env, `${cell}.json`, request.url);
+  if (tileText === null) return problem(400, `No stop map at ${cell}`);
+  const tile = indexTile(tileText);
   const rows = [];
   for (const e of body.entries) {
     const r = stopFromTile(tile, cell, e);

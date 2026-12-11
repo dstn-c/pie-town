@@ -15,6 +15,8 @@ export interface Env {
   CRON_SECRET?: string;
   /** Static files (the stop map tiles), for checking riders' stops on the server. */
   ASSETS: Fetcher;
+  /** R2 bucket holding stop-map tiles under the `v2/` key prefix (optional for local dev fallback). */
+  TILES?: R2Bucket;
 }
 
 export function isLocal(url: string | URL): boolean {
