@@ -137,14 +137,27 @@ next Publish (riders publish their own routes on /my/). Limit: 100 suggestions p
 
 ## Stop map (tiles)
 
-"Add route" and /my/ read `public/tiles/v2/`: the OpenStreetMap extracts cut into
-quarter-degree cells (one small JSON file each with time zones looked up; ~12 MB in 2,825
-files for the Tour Divide states, cached by Cloudflare).
-They're generated on your PC and uploaded with each deploy, not kept in git:
+"Add route", /my/, and the Karoo read `/tiles/v2/*`: OpenStreetMap extracts cut into
+quarter-degree cells (one small JSON file each with time zones looked up). Tiles are served
+from the Cloudflare R2 bucket `pie-town-tiles` (key prefix `v2/`, with automatic fallback to
+Pages static assets for local dev) and are not kept in git.
 
-1. `run-extract.bat` (or `npm run extract` in tools/prep) for fresh OSM data, any regions.
-2. **`tiles.bat`**: writes `public/tiles` from those extracts.
-3. **`update.bat`** deploys them.
+One-time R2 setup:
+
+```powershell
+npx wrangler r2 bucket create pie-town-tiles
+```
+
+Updating tiles after extracting new or refreshed regions:
+
+1. `run-extract.bat` (or `npm run extract` in `tools/prep`) for fresh OSM data, any regions.
+2. **`tiles.bat`**: writes `public/tiles/v2` from those extracts.
+3. **`tiles-upload.bat`**: builds `squares.txt`, `hours/`, and `regions.json`, then
+   incrementally uploads only new or changed files to R2 (tracks SHA-256 hashes in
+   `public/tiles/v2/.r2-uploaded.json`; supports `--dry-run` and `--all`).
+
+Code deploys (**`update.bat`**) skip tile builds and uploads by default so Pages deploys stay
+fast (pass `--with-tiles` if you want to build and upload tiles in the same run).
 
 A route that leaves the extracted regions gets a warning ("outside the stop map"). Coverage is
 approximate at region edges (a whole cell counts as covered if the extract reaches into it).

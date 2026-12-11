@@ -51,6 +51,28 @@ test("PRESETS includes verified North America regional presets", () => {
     "us/new-mexico",
   ]);
   assert.deepEqual(PRESETS["colorado-trail"], ["us/colorado"]);
+  assert.deepEqual(PRESETS["midwest-plains"], [
+    "us/kansas",
+    "us/nebraska",
+    "us/oklahoma",
+    "us/missouri",
+    "us/iowa",
+    "us/arkansas",
+    "us/south-dakota",
+    "us/north-dakota",
+    "us/minnesota",
+  ]);
+  assert.ok(PRESETS["east-coast"].includes("us/maine"));
+  assert.ok(PRESETS["east-coast"].includes("us/district-of-columbia"));
+  assert.ok(PRESETS["east-coast"].includes("us/florida"));
+  assert.equal(PRESETS["us-lower-48"].length, 49);
+  assert.ok(!PRESETS["us-lower-48"].includes("us/alaska"));
+  assert.ok(!PRESETS["us-lower-48"].includes("us/hawaii"));
+  assert.ok(PRESETS["us-lower-48"].includes("us/kansas"));
+  assert.ok(PRESETS["us-lower-48"].includes("us/district-of-columbia"));
+  assert.equal(PRESETS["canada"].length, 13);
+  assert.ok(PRESETS["canada"].includes("canada/ontario"));
+  assert.ok(PRESETS["canada"].includes("canada/newfoundland-and-labrador"));
 });
 
 test("every preset has non-empty unique regions matching Geofabrik path format", () => {
@@ -104,6 +126,11 @@ test("CLI --list-presets prints presets and exits cleanly", () => {
   assert.match(out, /pacific-coast/);
   assert.match(out, /southwest/);
   assert.match(out, /colorado-trail/);
+  assert.match(out, /midwest-plains/);
+  assert.match(out, /east-coast/);
+  assert.match(out, /us-lower-48/);
+  assert.match(out, /canada/);
   assert.match(out, /us\/california/);
   assert.match(out, /us\/colorado/);
+  assert.match(out, /us\/kansas/);
 });
