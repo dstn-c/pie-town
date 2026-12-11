@@ -28,9 +28,13 @@ gradle.properties.local
 .DS_Store
 Thumbs.db
 
-# Prep tool output and Overpass cache
+# Prep & hours-mcp output and Overpass cache
 tools/prep/out/
 tools/prep/.cache/
+tools/hours-mcp/out/
+
+# Local editor / agent settings
+.claude/
 
 # Stop-map tiles are built on the PC and deployed, not committed
 server/public/tiles/

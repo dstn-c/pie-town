@@ -23,7 +23,7 @@ import { osmiumFilters } from "./tags.ts";
 
 export const GEOFABRIK_BASE = "https://download.geofabrik.de/north-america";
 
-/** Regions the Great Divide Mountain Bike Route crosses, Banff to Antelope Wells. */
+/** Verified Geofabrik North America regional extracts (paths under north-america/). */
 export const PRESETS: Record<string, string[]> = {
   "tour-divide": [
     "canada/alberta",
@@ -34,11 +34,48 @@ export const PRESETS: Record<string, string[]> = {
     "us/colorado",
     "us/new-mexico",
   ],
+  "western-us": [
+    "canada/british-columbia",
+    "canada/alberta",
+    "us/washington",
+    "us/oregon",
+    "us/california",
+    "us/nevada",
+    "us/idaho",
+    "us/montana",
+    "us/wyoming",
+    "us/utah",
+    "us/arizona",
+    "us/colorado",
+    "us/new-mexico",
+  ],
+  "pacific-coast": [
+    "canada/british-columbia",
+    "us/washington",
+    "us/oregon",
+    "us/california",
+  ],
+  "southwest": [
+    "us/utah",
+    "us/arizona",
+    "us/colorado",
+    "us/new-mexico",
+  ],
+  "colorado-trail": [
+    "us/colorado",
+  ],
 };
+
+export function formatPresets(presets: Record<string, readonly string[]> = PRESETS): string {
+  return Object.entries(presets)
+    .map(([name, regions]) => `${name} (${regions.length}):\n  ${regions.join(", ")}`)
+    .join("\n");
+}
 
 const USAGE = `Usage: npm run extract -- [--preset <name>] [--region <path> ...] [--pbf <file> ...] [options]
 
   --preset <name>     Region set: ${Object.keys(PRESETS).join(", ")}
+  --list-presets      Print available presets and their regions, then exit
   --region <path>     Geofabrik path under north-america/, e.g. us/montana; repeatable
   --pbf <file>        Use a local .osm.pbf instead of downloading; repeatable
   --download-dir <d>  Where region .osm.pbf files are kept (default .cache/geofabrik)
@@ -133,6 +170,7 @@ async function main(): Promise<void> {
   const { values } = parseArgs({
     options: {
       preset: { type: "string" },
+      "list-presets": { type: "boolean", default: false },
       region: { type: "string", multiple: true, default: [] },
       pbf: { type: "string", multiple: true, default: [] },
       "download-dir": { type: "string", default: join(".cache", "geofabrik") },
@@ -142,6 +180,10 @@ async function main(): Promise<void> {
       help: { type: "boolean", short: "h", default: false },
     },
   });
+  if (values["list-presets"]) {
+    process.stdout.write(`${formatPresets()}\n`);
+    return;
+  }
   const regions = [...(values.preset ? PRESETS[values.preset] ?? [] : []), ...values.region];
   if (values.preset && !PRESETS[values.preset]) throw new Error(`unknown --preset ${values.preset}`);
   if (values.help || (regions.length === 0 && values.pbf.length === 0)) {

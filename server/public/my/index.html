@@ -24,9 +24,9 @@
   <div id="banner" class="pt-banner" role="status" hidden></div>
 
   <section id="signedOut" class="pt-card" hidden>
-    <h2 class="t-heading-1">Resupply stops for your own route</h2>
-    <p>Pick one of your saved Strava routes. Pie Town finds the food, water, lodging and bike shops along it from OpenStreetMap, then your Hammerhead Karoo can download it under <b>Pie Town → Choose a route</b> and show which stops will be open when you get there.</p>
-    <p class="dim">Pie Town reads your saved routes only when you ask, to make the route you pick, and never posts to Strava. It doesn't keep your name: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see. <a href="/privacy/">What Pie Town keeps</a></p>
+    <h2 class="t-heading-1">Fix stops or share a route</h2>
+    <p>You don't need to sign in or upload a route to use Pie Town — it already finds food, water, lodging and bike stops on whatever route you navigate on your device. Sign in with Strava to fix a stop's hours or notes for everyone, or optionally add a Strava/GPX route to check its stops and publish it to the shared catalog.</p>
+    <p class="dim">Pie Town reads your saved routes only when you ask, to load a route you pick here, and never posts to Strava. It doesn't keep your name: you get a random rider tag (like “Rider 3F9A”), which is all moderators and other riders see. <a href="/privacy/">What Pie Town keeps</a></p>
     <a class="strava-connect" href="/auth/strava/start"><img src="/img/strava/connect-with-strava-orange.svg" width="237" height="48" alt="Connect with Strava"></a>
   </section>
 
@@ -37,7 +37,8 @@
     </div>
 
     <div class="pt-card">
-      <h2>Add a route</h2>
+      <h2>Add a route <span class="dim small">(optional)</span></h2>
+      <p class="dim">Your Karoo and the Pie Town app already find stops on any route without adding it here. Add a route to inspect and fix its stops below, or publish it to the shared catalog.</p>
       <div class="tabs">
         <button id="tabStrava" class="pt-btn tab on">From Strava</button>
         <button id="tabGpx" class="pt-btn tab">Upload a GPX</button>
@@ -60,7 +61,7 @@
         </div>
         <div id="result" class="preview"></div>
         <div class="row">
-          <button type="submit" id="save" class="pt-btn pt-btn-primary" disabled>Add to my Karoo routes</button>
+          <button type="submit" id="save" class="pt-btn pt-btn-primary" disabled>Publish to catalog</button>
           <span id="msg" class="dim"></span>
         </div>
       </form>
@@ -76,8 +77,9 @@
       <label class="check"><input id="fixMissing" type="checkbox" checked> Only stops without hours</label>
       <ul id="fixList" class="list pick"></ul>
       <form id="fixForm" hidden>
-        <div><b id="fxName"></b> <span id="fxWhere" class="dim"></span></div>
+        <div><b id="fxName"></b> <span id="fxWhere" class="dim"></span> <span id="fxPending" class="pt-status pt-status-unknown" hidden>Your fix is waiting</span></div>
         <div id="fxNow" class="dim small"></div>
+        <div id="fxContact" class="dim small" hidden></div>
         <label>Hours <span class="dim">(e.g. <code>Mo-Sa 07:00-20:00; Su 08:00-18:00</code>)</span>
           <input class="pt-input mono" id="fxHours" spellcheck="false" autocomplete="off"></label>
         <div id="fxPreview" class="preview dim"></div>
