@@ -17,10 +17,41 @@ android {
         versionName = "0.1.0"
     }
 
+    val releaseStoreFile = providers.gradleProperty("pietown.storeFile")
+        .orElse(providers.environmentVariable("PIETOWN_STORE_FILE"))
+        .orNull
+    val releaseStorePassword = providers.gradleProperty("pietown.storePassword")
+        .orElse(providers.environmentVariable("PIETOWN_STORE_PASSWORD"))
+        .orNull
+    val releaseKeyAlias = providers.gradleProperty("pietown.keyAlias")
+        .orElse(providers.environmentVariable("PIETOWN_KEY_ALIAS"))
+        .orNull
+    val releaseKeyPassword = providers.gradleProperty("pietown.keyPassword")
+        .orElse(providers.environmentVariable("PIETOWN_KEY_PASSWORD"))
+        .orNull
+    val hasReleaseSigning = !releaseStoreFile.isNullOrBlank() &&
+        !releaseStorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank()
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseStoreFile!!)
+                storePassword = releaseStorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // No release key yet: v0 is installed from Android Studio / adb.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (hasReleaseSigning) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = false
         }
     }
