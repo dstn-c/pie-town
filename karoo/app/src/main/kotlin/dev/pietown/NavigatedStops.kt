@@ -70,8 +70,8 @@ object NavigatedStops {
     private val _state = MutableStateFlow<State>(State.NoLine)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    private const val BASE = "https://pie-town-routes.pages.dev/tiles/v2/"
-    private const val FIXES = "https://pie-town-routes.pages.dev/fixes"
+    private const val BASE = "https://pietown.bike/tiles/v2/"
+    private const val FIXES = "https://pietown.bike/fixes"
     private const val FIXES_CHUNK = 600
     private const val REFRESH_MS = 7 * 24 * 3600_000L
     private const val RETRY_MS = 120_000L

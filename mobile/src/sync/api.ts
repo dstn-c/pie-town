@@ -2,7 +2,7 @@ import { parseFixesPayload } from "../core/fixes.ts";
 import type { StopFix } from "../core/types.ts";
 import type { RouteData, TileRecord } from "../prep/index.ts";
 
-export const DEFAULT_BASE_URL = "https://pie-town-routes.pages.dev";
+export const DEFAULT_BASE_URL = "https://pietown.bike";
 
 export interface SquaresManifest {
   builtAt: string;

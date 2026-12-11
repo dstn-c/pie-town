@@ -79,7 +79,7 @@ function OutlookCard({
   );
 }
 
-/** Sample card matching the pie-town-routes.pages.dev home page before a route is loaded. */
+/** Sample card matching the pietown.bike home page before a route is loaded. */
 function EmptyHero() {
   const { colors } = useRide();
 

@@ -183,4 +183,4 @@ On **Windows**, you can also drag a prepared `.json` file onto `server/seed.bat`
 
 ### Step 3: Publish
 
-Seeding updates D1, not the published route JSON yet. Open `/admin/` (e.g. `https://pie-town-routes.pages.dev/admin/` or `http://localhost:8788/admin/` locally) and press **Publish** for the route so `latest.json` and the Karoo route catalog reflect the seeded stops.
+Seeding updates D1, not the published route JSON yet. Open `/admin/` (e.g. `https://pietown.bike/admin/` or `http://localhost:8788/admin/` locally) and press **Publish** for the route so `latest.json` and the Karoo route catalog reflect the seeded stops.

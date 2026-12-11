@@ -7,7 +7,7 @@ ultra riders on long, self-supported routes such as the Tour Divide. It finds th
 lodging and bike shops along the route you are navigating, estimates when you will reach each
 one at your current pace, and tells you whether it will be open when you arrive.
 
-Website: https://pie-town-routes.pages.dev
+Website: https://pietown.bike
 
 ## What you see on the Karoo
 
@@ -114,7 +114,7 @@ Local development: `cd server && npm install && npm run dev` (see the README for
 - Routes a rider chooses to add on the website (optional) are stored and, if published, listed
   publicly; see the privacy page for details.
 
-Full details: https://pie-town-routes.pages.dev/privacy/
+Full details: https://pietown.bike/privacy/
 
 ## Data and attribution
 
@@ -139,7 +139,7 @@ Screenshots go in [`docs/img/`](docs/img/) (how to take them: [`docs/img/README.
 Pie Town is a hobby project by a professional developer with 15 years' experience, built largely
 with an AI assistant (Anthropic's Claude) under his direction and review. The code has automated
 tests and the website has had a security review, but AI-written code can still have mistakes;
-issues and fixes are welcome. See also the site's [About page](https://pie-town-routes.pages.dev/about/).
+issues and fixes are welcome. See also the site's [About page](https://pietown.bike/about/).
 
 ## Status and roadmap
 

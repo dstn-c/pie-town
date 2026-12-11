@@ -25,7 +25,7 @@ import java.io.File
  */
 object RouteDownloader {
     /** The server the catalog comes from when no route is loaded yet. */
-    const val DEFAULT_CATALOG = "https://pie-town-routes.pages.dev/catalog"
+    const val DEFAULT_CATALOG = "https://pietown.bike/catalog"
     private const val HTTP_TIMEOUT_MS = 90_000L
 
     suspend fun get(karoo: KarooSystemService, url: String): ByteArray {

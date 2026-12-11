@@ -15,7 +15,7 @@ migrations_dir = "migrations"
 [vars]
 # The address Karoos are told to update from, whatever host a publish ran on (preview and old
 # deployment hosts would otherwise end up in route files).
-PUBLIC_BASE_URL = "https://pie-town-routes.pages.dev"
+PUBLIC_BASE_URL = "https://pietown.bike"
 # Cloudflare Access (Zero Trust) settings for the admin API. Until both are set, every
 # /api request is refused. See README.md → "Lock the admin page".
 ACCESS_TEAM_DOMAIN = "fancy-feather-090b.cloudflareaccess.com"
