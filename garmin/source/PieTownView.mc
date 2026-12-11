@@ -1,0 +1,544 @@
+import Toybox.Activity;
+import Toybox.Application.Properties;
+import Toybox.Application.Storage;
+import Toybox.Graphics;
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.WatchUi;
+
+//! Custom Garmin Data Field view rendering upcoming Food & Water resupply status.
+//! Adapts to Edge dark/light themes and tall (>= 100 px) vs compact (< 100 px) field layouts.
+class PieTownView extends WatchUi.DataField {
+    private const MOVING_THRESHOLD_MPS = 1.5f;
+    private const EMA_ALPHA = 0.02f;
+    private const MPH_TO_MPS = 0.44704f;
+    private const PAD_X = 6;
+
+    // Settings
+    private var _routeId as String = "";
+    private var _imperial as Boolean = true;
+    private var _defaultSpeedMph as Number = 10;
+    private var _tightMarginMin as Number = 30;
+    private var _routeLengthOverrideMi as Float = 0.0f;
+
+    // Parsed feed cache (raw string dropped immediately after parse to save RAM)
+    private var _hasMatchingFeed as Boolean = false;
+    private var _feedLastMile as Float = 0.0f;
+    private var _stops as Array<ResupplyStop> = [] as Array<ResupplyStop>;
+
+    // Live ride state
+    private var _currentMile as Float = 0.0f;
+    private var _lastSavedMile as Float = -10.0f;
+    private var _emaSpeedMps as Float = 0.0f;
+    private var _hasMovingEma as Boolean = false;
+
+    // Latest evaluated summaries
+    private var _foodSummary as CategorySummary?;
+    private var _waterSummary as CategorySummary?;
+
+    public function initialize() {
+        DataField.initialize();
+        loadSettings();
+        reloadFromStorage();
+        recomputeSummaries(defaultSpeedMps());
+    }
+
+    public function onFeedUpdated() as Void {
+        reloadFromStorage();
+        recomputeSummaries(effectiveSpeedMps(null));
+        WatchUi.requestUpdate();
+    }
+
+    public function onSettingsUpdated() as Void {
+        var prevRoute = _routeId;
+        loadSettings();
+        if (!_routeId.equals(prevRoute)) {
+            _currentMile = 0.0f;
+            _lastSavedMile = -10.0f;
+            Storage.deleteValue("lastMile");
+        }
+        reloadFromStorage();
+        recomputeSummaries(effectiveSpeedMps(null));
+        WatchUi.requestUpdate();
+    }
+
+    public function compute(info as Activity.Info) as Void {
+        var totalMile = (_routeLengthOverrideMi > 0.0f) ? _routeLengthOverrideMi : _feedLastMile;
+
+        var distToDest = null as Float?;
+        if (info has :distanceToDestination) {
+            distToDest = info.distanceToDestination;
+        }
+
+        if (distToDest != null && totalMile > 0.0f) {
+            var remMi = distToDest / ResupplyCore.METERS_PER_MILE;
+            var mile = totalMile - remMi;
+            _currentMile = (mile > 0.0f) ? mile : 0.0f;
+            maybePersistMile();
+        } else if (info.elapsedDistance != null) {
+            var mile = (info.elapsedDistance as Float) / ResupplyCore.METERS_PER_MILE;
+            _currentMile = (mile > 0.0f) ? mile : 0.0f;
+            maybePersistMile();
+        }
+
+        var curSpeed = info.currentSpeed;
+        if (curSpeed != null && curSpeed > MOVING_THRESHOLD_MPS) {
+            if (!_hasMovingEma) {
+                _emaSpeedMps = curSpeed;
+                _hasMovingEma = true;
+            } else {
+                _emaSpeedMps = EMA_ALPHA * curSpeed + (1.0f - EMA_ALPHA) * _emaSpeedMps;
+            }
+        }
+
+        recomputeSummaries(effectiveSpeedMps(info.averageSpeed));
+    }
+
+    public function onUpdate(dc as Dc) as Void {
+        var bgColor = getBackgroundColor();
+        var isDark = (bgColor == Graphics.COLOR_BLACK);
+        var fgColor = isDark ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK;
+        var mutedColor = isDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY;
+        var dividerColor = isDark ? Graphics.COLOR_DK_GRAY : Graphics.COLOR_LT_GRAY;
+
+        dc.setColor(fgColor, bgColor);
+        dc.clear();
+
+        var w = dc.getWidth();
+        var h = dc.getHeight();
+
+        if (_routeId.length() == 0) {
+            drawCenteredTwoLine(dc, w, h, "Set routeId in", "Connect IQ", fgColor, mutedColor);
+            return;
+        }
+
+        if (!_hasMatchingFeed) {
+            var syncLine = fitText(dc, "Syncing " + _routeId + "...", Graphics.FONT_XTINY, w - PAD_X * 2);
+            drawCenteredTwoLine(dc, w, h, "Pie Town", syncLine, fgColor, mutedColor);
+            return;
+        }
+
+        var is24h = System.getDeviceSettings().is24Hour;
+
+        if (h >= 100) {
+            var midY = h / 2;
+            var foodAccent = isDark ? Graphics.COLOR_YELLOW : Graphics.COLOR_ORANGE;
+            var waterAccent = isDark ? Graphics.COLOR_BLUE : Graphics.COLOR_DK_BLUE;
+
+            drawFullBlock(
+                dc, 0, midY - 1,
+                "FOOD", foodAccent, _foodSummary,
+                isDark, is24h
+            );
+
+            dc.setColor(dividerColor, Graphics.COLOR_TRANSPARENT);
+            dc.drawLine(PAD_X, midY, w - PAD_X, midY);
+
+            drawFullBlock(
+                dc, midY + 1, h - midY - 1,
+                "WATER", waterAccent, _waterSummary,
+                isDark, is24h
+            );
+        } else {
+            var summary = (_foodSummary != null) ? _foodSummary : _waterSummary;
+            var label = (_foodSummary != null) ? "FOOD" : "WATER";
+            drawCompactBlock(dc, w, h, label, summary, fgColor, mutedColor, is24h);
+        }
+    }
+
+    private function drawFullBlock(
+        dc as Dc,
+        topY as Number,
+        blockH as Number,
+        label as String,
+        labelColor as Graphics.ColorType,
+        summary as CategorySummary?,
+        isDark as Boolean,
+        is24h as Boolean
+    ) as Void {
+        var w = dc.getWidth();
+        var fgColor = isDark ? Graphics.COLOR_WHITE : Graphics.COLOR_BLACK;
+        var mutedColor = isDark ? Graphics.COLOR_LT_GRAY : Graphics.COLOR_DK_GRAY;
+        var x = PAD_X;
+        var innerW = w - PAD_X * 2;
+        var smallFont = Graphics.FONT_XTINY;
+        var nameFont = (blockH >= 96) ? Graphics.FONT_SMALL : Graphics.FONT_TINY;
+        var smallH = Graphics.getFontHeight(smallFont);
+        var nameH = Graphics.getFontHeight(nameFont);
+
+        var y = topY + 2;
+
+        // Row 1: Category label (left) + status pill (right)
+        dc.setColor(labelColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, smallFont, label, Graphics.TEXT_JUSTIFY_LEFT);
+
+        if (summary == null) {
+            dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
+            var noneY = topY + (blockH - nameH) / 2;
+            if (noneY < y + smallH) {
+                noneY = y + smallH;
+            }
+            dc.drawText(x, noneY, smallFont, "None ahead", Graphics.TEXT_JUSTIFY_LEFT);
+            return;
+        }
+
+        var nearest = summary.nearest;
+        drawStatePill(dc, w - PAD_X, y, nearest.state, smallFont);
+        y += smallH + 1;
+
+        // Row 2: Stop name
+        var stopName = fitText(dc, nearest.stop.name, nameFont, innerW);
+        dc.setColor(fgColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, nameFont, stopName, Graphics.TEXT_JUSTIFY_LEFT);
+        y += nameH;
+
+        // Row 3: Distance + ETA duration + close/open hint
+        var detail = ResupplyCore.formatDistance(nearest.distAheadMi, _imperial)
+            + " in " + ResupplyCore.formatDuration(nearest.etaOffsetMin);
+        var hint = ResupplyCore.formatHint(nearest, is24h);
+        if (hint.length() > 0) {
+            detail = detail + " " + hint;
+        }
+        detail = fitText(dc, detail, smallFont, innerW);
+        dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, smallFont, detail, Graphics.TEXT_JUSTIFY_LEFT);
+        y += smallH;
+
+        // Row 4 (optional): Fallback open stop when nearest is CLOSED and room permits
+        if (nearest.state == ResupplyCore.STATE_CLOSED && (y + smallH <= topY + blockH + 1)) {
+            var fb = summary.fallback;
+            var fbText = "Next open: none";
+            if (fb != null) {
+                fbText = "->" + fb.stop.name + " "
+                    + ResupplyCore.formatDistance(fb.distAheadMi, _imperial)
+                    + " " + ResupplyCore.formatDuration(fb.etaOffsetMin);
+            }
+            fbText = fitText(dc, fbText, smallFont, innerW);
+            dc.setColor(fgColor, Graphics.COLOR_TRANSPARENT);
+            dc.drawText(x, y, smallFont, fbText, Graphics.TEXT_JUSTIFY_LEFT);
+        }
+    }
+
+    private function drawCompactBlock(
+        dc as Dc,
+        w as Number,
+        h as Number,
+        label as String,
+        summary as CategorySummary?,
+        fgColor as Graphics.ColorType,
+        mutedColor as Graphics.ColorType,
+        is24h as Boolean
+    ) as Void {
+        var x = PAD_X;
+        var innerW = w - PAD_X * 2;
+        var smallFont = Graphics.FONT_XTINY;
+        var mainFont = (h >= 64) ? Graphics.FONT_TINY : Graphics.FONT_XTINY;
+        var smallH = Graphics.getFontHeight(smallFont);
+        var mainH = Graphics.getFontHeight(mainFont);
+
+        if (summary == null) {
+            drawCenteredTwoLine(dc, w, h, label, "None ahead", fgColor, mutedColor);
+            return;
+        }
+
+        var nearest = summary.nearest;
+        var totalTextH = mainH + smallH + 2;
+        var y = (h - totalTextH) / 2;
+        if (y < 2) {
+            y = 2;
+        }
+
+        // Row 1: Stop name (left) + colored status pill (right)
+        var pillW = drawStatePill(dc, w - PAD_X, y, nearest.state, smallFont);
+        var nameMaxW = innerW - pillW - 4;
+        if (nameMaxW < 24) {
+            nameMaxW = 24;
+        }
+        var nameText = fitText(dc, nearest.stop.name, mainFont, nameMaxW);
+        dc.setColor(fgColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y, mainFont, nameText, Graphics.TEXT_JUSTIFY_LEFT);
+
+        // Row 2: Distance + ETA (plus close/open hint on wider fields)
+        var y2 = y + mainH + 1;
+        var detail = ResupplyCore.formatDistance(nearest.distAheadMi, _imperial)
+            + " in " + ResupplyCore.formatDuration(nearest.etaOffsetMin);
+        if (w >= 180) {
+            var hint = ResupplyCore.formatHint(nearest, is24h);
+            if (hint.length() > 0) {
+                detail = detail + " " + hint;
+            }
+        }
+        detail = fitText(dc, detail, smallFont, innerW);
+        dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(x, y2, smallFont, detail, Graphics.TEXT_JUSTIFY_LEFT);
+    }
+
+    //! Draw a right-aligned colored state pill and return its pixel width.
+    private function drawStatePill(
+        dc as Dc,
+        rightX as Number,
+        y as Number,
+        state as Number,
+        font as FontDefinition
+    ) as Number {
+        var text = ResupplyCore.stateLabel(state);
+        var tw = dc.getTextWidthInPixels(text, font);
+        var th = Graphics.getFontHeight(font);
+        var padX = 4;
+        var pillW = tw + padX * 2;
+        var pillH = th;
+        var pillX = rightX - pillW;
+
+        var pillBg = Graphics.COLOR_DK_GRAY;
+        var pillFg = Graphics.COLOR_WHITE;
+        if (state == ResupplyCore.STATE_OPEN) {
+            pillBg = Graphics.COLOR_DK_GREEN;
+            pillFg = Graphics.COLOR_WHITE;
+        } else if (state == ResupplyCore.STATE_TIGHT) {
+            pillBg = Graphics.COLOR_ORANGE;
+            pillFg = Graphics.COLOR_WHITE;
+        } else if (state == ResupplyCore.STATE_CLOSED) {
+            pillBg = Graphics.COLOR_DK_RED;
+            pillFg = Graphics.COLOR_WHITE;
+        }
+
+        dc.setColor(pillBg, Graphics.COLOR_TRANSPARENT);
+        dc.fillRoundedRectangle(pillX, y, pillW, pillH, 3);
+        dc.setColor(pillFg, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(pillX + padX, y, font, text, Graphics.TEXT_JUSTIFY_LEFT);
+
+        return pillW;
+    }
+
+    private function drawCenteredTwoLine(
+        dc as Dc,
+        w as Number,
+        h as Number,
+        line1 as String,
+        line2 as String,
+        fgColor as Graphics.ColorType,
+        mutedColor as Graphics.ColorType
+    ) as Void {
+        var f1 = Graphics.FONT_TINY;
+        var f2 = Graphics.FONT_XTINY;
+        var h1 = Graphics.getFontHeight(f1);
+        var h2 = Graphics.getFontHeight(f2);
+        var topY = (h - (h1 + h2 + 2)) / 2;
+        if (topY < 2) {
+            topY = 2;
+        }
+
+        dc.setColor(fgColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, topY, f1, line1, Graphics.TEXT_JUSTIFY_CENTER);
+        dc.setColor(mutedColor, Graphics.COLOR_TRANSPARENT);
+        dc.drawText(w / 2, topY + h1 + 2, f2, line2, Graphics.TEXT_JUSTIFY_CENTER);
+    }
+
+    //! Truncate text with ".." so it stays within maxW pixels.
+    private function fitText(
+        dc as Dc,
+        text as String,
+        font as FontDefinition,
+        maxW as Number
+    ) as String {
+        if (maxW <= 0 || dc.getTextWidthInPixels(text, font) <= maxW) {
+            return text;
+        }
+        var ell = "..";
+        var len = text.length();
+        while (len > 1) {
+            len -= 1;
+            var sub = text.substring(0, len);
+            if (sub != null) {
+                var candidate = sub + ell;
+                if (dc.getTextWidthInPixels(candidate, font) <= maxW) {
+                    return candidate;
+                }
+            }
+        }
+        return ell;
+    }
+
+    private function loadSettings() as Void {
+        _routeId = readStringProp("routeId", "unbound-xl-2026");
+        _imperial = readBoolProp("imperial", true);
+        _defaultSpeedMph = readNumberProp("defaultSpeedMph", 10);
+        if (_defaultSpeedMph < 3) {
+            _defaultSpeedMph = 3;
+        }
+        _tightMarginMin = readNumberProp("tightMarginMin", 30);
+        if (_tightMarginMin < 1) {
+            _tightMarginMin = 1;
+        }
+        _routeLengthOverrideMi = readFloatProp("routeLengthMi", 0.0f);
+        if (_routeLengthOverrideMi < 0.0f) {
+            _routeLengthOverrideMi = 0.0f;
+        }
+    }
+
+    private function reloadFromStorage() as Void {
+        _hasMatchingFeed = false;
+        _feedLastMile = 0.0f;
+        _stops = [] as Array<ResupplyStop>;
+
+        if (_routeId.length() == 0) {
+            return;
+        }
+
+        var rawFeed = Storage.getValue("feedText");
+        if (!(rawFeed instanceof String)) {
+            return;
+        }
+
+        var parsed = ResupplyCore.parseFeed(rawFeed as String);
+        if (parsed == null) {
+            return;
+        }
+
+        var storedRoute = Storage.getValue("feedRoute");
+        var feedRoute = (parsed.routeId.length() > 0)
+            ? parsed.routeId
+            : ((storedRoute instanceof String) ? (storedRoute as String) : "");
+
+        if (!feedRoute.equals(_routeId)) {
+            return;
+        }
+
+        _hasMatchingFeed = true;
+        _feedLastMile = parsed.lastMile;
+        _stops = parsed.stops;
+
+        // Restore last known mile for this route if activity hasn't reported progress yet.
+        if (_currentMile <= 0.0f) {
+            var storedMile = Storage.getValue("lastMile");
+            if (storedMile instanceof Float) {
+                _currentMile = storedMile as Float;
+                _lastSavedMile = _currentMile;
+            } else if (storedMile instanceof Number) {
+                _currentMile = (storedMile as Number).toFloat();
+                _lastSavedMile = _currentMile;
+            } else if (storedMile instanceof Double) {
+                _currentMile = (storedMile as Double).toFloat();
+                _lastSavedMile = _currentMile;
+            }
+        }
+    }
+
+    private function recomputeSummaries(speedMps as Float) as Void {
+        if (!_hasMatchingFeed || _stops.size() == 0) {
+            _foodSummary = null;
+            _waterSummary = null;
+            return;
+        }
+        var nowMin = Time.now().value() / 60;
+        _foodSummary = ResupplyCore.summarize(
+            _stops, ResupplyCore.CAT_FOOD, _currentMile, speedMps, nowMin, _tightMarginMin
+        );
+        _waterSummary = ResupplyCore.summarize(
+            _stops, ResupplyCore.CAT_WATER, _currentMile, speedMps, nowMin, _tightMarginMin
+        );
+    }
+
+    private function defaultSpeedMps() as Float {
+        var mps = _defaultSpeedMph.toFloat() * MPH_TO_MPS;
+        return (mps > 1.0f) ? mps : 1.0f;
+    }
+
+    private function effectiveSpeedMps(avgSpeed as Float?) as Float {
+        if (_hasMovingEma && _emaSpeedMps > MOVING_THRESHOLD_MPS) {
+            return _emaSpeedMps;
+        }
+        if (avgSpeed != null && avgSpeed > 1.0f) {
+            return avgSpeed;
+        }
+        return defaultSpeedMps();
+    }
+
+    private function maybePersistMile() as Void {
+        var diff = _currentMile - _lastSavedMile;
+        if (diff < 0.0f) {
+            diff = -diff;
+        }
+        if (diff >= 1.0f) {
+            _lastSavedMile = _currentMile;
+            Storage.setValue("lastMile", _currentMile);
+        }
+    }
+
+    private function readStringProp(key as String, fallback as String) as String {
+        var val = null;
+        try {
+            val = Properties.getValue(key);
+        } catch (ex) {
+            return fallback;
+        }
+        if (val instanceof String) {
+            return ResupplyCore.trimString(val as String);
+        }
+        return fallback;
+    }
+
+    private function readBoolProp(key as String, fallback as Boolean) as Boolean {
+        var val = null;
+        try {
+            val = Properties.getValue(key);
+        } catch (ex) {
+            return fallback;
+        }
+        if (val instanceof Boolean) {
+            return val as Boolean;
+        }
+        return fallback;
+    }
+
+    private function readNumberProp(key as String, fallback as Number) as Number {
+        var val = null;
+        try {
+            val = Properties.getValue(key);
+        } catch (ex) {
+            return fallback;
+        }
+        if (val instanceof Number) {
+            return val as Number;
+        }
+        if (val instanceof Float) {
+            return (val as Float).toNumber();
+        }
+        if (val instanceof Double) {
+            return (val as Double).toNumber();
+        }
+        if (val instanceof String) {
+            var n = (val as String).toNumber();
+            if (n != null) {
+                return n;
+            }
+        }
+        return fallback;
+    }
+
+    private function readFloatProp(key as String, fallback as Float) as Float {
+        var val = null;
+        try {
+            val = Properties.getValue(key);
+        } catch (ex) {
+            return fallback;
+        }
+        if (val instanceof Float) {
+            return val as Float;
+        }
+        if (val instanceof Number) {
+            return (val as Number).toFloat();
+        }
+        if (val instanceof Double) {
+            return (val as Double).toFloat();
+        }
+        if (val instanceof String) {
+            var f = (val as String).toFloat();
+            if (f != null) {
+                return f;
+            }
+        }
+        return fallback;
+    }
+}

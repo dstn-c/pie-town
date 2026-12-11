@@ -22,6 +22,7 @@ node_modules/
 *.keystore
 *.p12
 *.pem
+*.der
 gradle.properties.local
 
 # OS
@@ -43,3 +44,8 @@ server/public/tiles/
 *.gpx
 !tools/prep/test/fixtures/*.gpx
 *.fit
+
+# Garmin Connect IQ build output
+garmin/bin/
+*.prg
+

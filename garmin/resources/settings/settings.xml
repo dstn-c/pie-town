@@ -1,0 +1,21 @@
+<settings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
+    <setting propertyKey="@Properties.routeId" title="@Strings.RouteIdTitle" prompt="@Strings.RouteIdPrompt">
+        <settingConfig type="alphaNumeric" maxLength="64" />
+    </setting>
+
+    <setting propertyKey="@Properties.imperial" title="@Strings.ImperialTitle">
+        <settingConfig type="boolean" />
+    </setting>
+
+    <setting propertyKey="@Properties.defaultSpeedMph" title="@Strings.DefaultSpeedTitle" prompt="@Strings.DefaultSpeedPrompt">
+        <settingConfig type="numeric" min="3" max="35" />
+    </setting>
+
+    <setting propertyKey="@Properties.tightMarginMin" title="@Strings.TightMarginTitle" prompt="@Strings.TightMarginPrompt">
+        <settingConfig type="numeric" min="5" max="180" />
+    </setting>
+
+    <setting propertyKey="@Properties.routeLengthMi" title="@Strings.RouteLengthTitle" prompt="@Strings.RouteLengthPrompt">
+        <settingConfig type="numeric" min="0" max="10000" />
+    </setting>
+</settings>

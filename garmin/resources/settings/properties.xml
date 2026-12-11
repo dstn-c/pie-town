@@ -1,0 +1,7 @@
+<properties xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
+    <property id="routeId" type="string">unbound-xl-2026</property>
+    <property id="imperial" type="boolean">true</property>
+    <property id="defaultSpeedMph" type="number">10</property>
+    <property id="tightMarginMin" type="number">30</property>
+    <property id="routeLengthMi" type="float">0.0</property>
+</properties>

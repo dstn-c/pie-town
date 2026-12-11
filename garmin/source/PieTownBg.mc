@@ -1,0 +1,149 @@
+import Toybox.Application.Properties;
+import Toybox.Application.Storage;
+import Toybox.Background;
+import Toybox.Communications;
+import Toybox.Lang;
+import Toybox.System;
+
+//! Minimal background service delegate for Edge 530 (~16-20 KB background RAM).
+//! Fetches compact plain-text stop feed (never JSON) and returns raw text via Background.exit().
+(:background)
+class PieTownBg extends System.ServiceDelegate {
+    private const MAX_FEED_CHARS = 3500;
+
+    public function initialize() {
+        ServiceDelegate.initialize();
+    }
+
+    public function onTemporalEvent() as Void {
+        var routeId = readRouteId();
+        if (routeId.length() == 0) {
+            Background.exit(null);
+            return;
+        }
+
+        var fromMile = 0.0f;
+        var cachedRoute = Storage.getValue("feedRoute");
+        if (cachedRoute instanceof String && (cachedRoute as String).equals(routeId)) {
+            var storedMile = Storage.getValue("lastMile");
+            var mileVal = 0.0f;
+            if (storedMile instanceof Float) {
+                mileVal = storedMile as Float;
+            } else if (storedMile instanceof Number) {
+                mileVal = (storedMile as Number).toFloat();
+            } else if (storedMile instanceof Double) {
+                mileVal = (storedMile as Double).toFloat();
+            }
+            if (mileVal > 0.5f) {
+                fromMile = mileVal - 0.5f;
+            }
+        }
+
+        var url = "https://pietown.bike/garmin/" + routeId
+            + "?from=" + fromMile.format("%.1f")
+            + "&limit=20&cat=FW";
+
+        var options = {
+            :method => Communications.HTTP_REQUEST_METHOD_GET,
+            :responseType => Communications.HTTP_RESPONSE_CONTENT_TYPE_TEXT_PLAIN
+        };
+
+        Communications.makeWebRequest(url, null, options, method(:onReceive));
+    }
+
+    public function onReceive(
+        responseCode as Number,
+        data as Communications.ContentType or Null
+    ) as Void {
+        if (responseCode != 200 || !(data instanceof String)) {
+            Background.exit(null);
+            return;
+        }
+
+        var text = data as String;
+        if (text.length() < 4) {
+            Background.exit(null);
+            return;
+        }
+        var prefix = text.substring(0, 3);
+        if (prefix == null || !prefix.equals("v1|")) {
+            Background.exit(null);
+            return;
+        }
+
+        if (text.length() > MAX_FEED_CHARS) {
+            text = trimToLineBoundary(text, MAX_FEED_CHARS);
+        }
+
+        Background.exit(text);
+    }
+
+    //! Read and trim routeId property safely without toCharArray() allocations.
+    private function readRouteId() as String {
+        var raw = null;
+        try {
+            raw = Properties.getValue("routeId");
+        } catch (ex) {
+            return "";
+        }
+        if (!(raw instanceof String)) {
+            return "";
+        }
+        var s = raw as String;
+        var start = 0;
+        var end = s.length();
+        while (start < end) {
+            var ch = s.substring(start, start + 1);
+            if (ch != null && (ch.equals(" ") || ch.equals("\t") || ch.equals("\r") || ch.equals("\n"))) {
+                start += 1;
+            } else {
+                break;
+            }
+        }
+        while (end > start) {
+            var ch = s.substring(end - 1, end);
+            if (ch != null && (ch.equals(" ") || ch.equals("\t") || ch.equals("\r") || ch.equals("\n"))) {
+                end -= 1;
+            } else {
+                break;
+            }
+        }
+        if (end <= start) {
+            return "";
+        }
+        var trimmed = s.substring(start, end);
+        return (trimmed != null) ? trimmed : "";
+    }
+
+    //! Trim oversized payload at the last complete newline within maxLen.
+    //! Walks forward using find("\n") to avoid allocating a large Char array.
+    private function trimToLineBoundary(text as String, maxLen as Number) as String {
+        var cut = text.substring(0, maxLen);
+        if (cut == null) {
+            return "";
+        }
+        var lastNl = -1;
+        var offset = 0;
+        var rem = cut;
+        while (true) {
+            var idx = rem.find("\n");
+            if (idx == null) {
+                break;
+            }
+            lastNl = offset + idx;
+            offset = lastNl + 1;
+            var next = rem.substring(idx + 1, rem.length());
+            if (next == null) {
+                break;
+            }
+            rem = next;
+        }
+        if (lastNl > 0) {
+            var complete = cut.substring(0, lastNl);
+            if (complete != null) {
+                return complete;
+            }
+        }
+        return cut;
+    }
+}

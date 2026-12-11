@@ -1,0 +1,158 @@
+import Toybox.Application;
+import Toybox.Application.Properties;
+import Toybox.Application.Storage;
+import Toybox.Background;
+import Toybox.Lang;
+import Toybox.System;
+import Toybox.Time;
+import Toybox.WatchUi;
+
+//! Main Connect IQ Data Field application entry point.
+//! Annotated (:background) because AppBase hosts both getInitialView() and getServiceDelegate().
+(:background)
+class PieTownApp extends Application.AppBase {
+    private const SYNC_INTERVAL_SEC = 10 * 60;
+
+    private var _view as PieTownView?;
+
+    public function initialize() {
+        AppBase.initialize();
+    }
+
+    public function onStart(state as Dictionary?) as Void {
+    }
+
+    public function onStop(state as Dictionary?) as Void {
+    }
+
+    (:typecheck(disableBackgroundCheck))
+    public function getInitialView() as [Views] or [Views, InputDelegates] {
+        scheduleSync();
+        var view = new PieTownView();
+        _view = view;
+        return [view];
+    }
+
+    public function getServiceDelegate() as [ServiceDelegate] {
+        return [new PieTownBg()];
+    }
+
+    (:typecheck(disableBackgroundCheck))
+    public function onBackgroundData(data as PersistableType) as Void {
+        if (!(data instanceof String)) {
+            return;
+        }
+        var text = data as String;
+        if (text.length() < 4) {
+            return;
+        }
+        var prefix = text.substring(0, 3);
+        if (prefix == null || !prefix.equals("v1|")) {
+            return;
+        }
+
+        var feedRoute = extractHeaderRouteId(text);
+        if (feedRoute.length() == 0) {
+            feedRoute = readRouteId();
+        }
+
+        var prevRoute = Storage.getValue("feedRoute");
+        if (!(prevRoute instanceof String && (prevRoute as String).equals(feedRoute))) {
+            Storage.deleteValue("lastMile");
+        }
+
+        Storage.setValue("feedText", text);
+        Storage.setValue("feedRoute", feedRoute);
+        Storage.setValue("feedAtMin", Time.now().value() / 60);
+
+        var view = _view;
+        if (view != null) {
+            view.onFeedUpdated();
+        }
+    }
+
+    (:typecheck(disableBackgroundCheck))
+    public function onSettingsChanged() as Void {
+        scheduleSync();
+        var view = _view;
+        if (view != null) {
+            view.onSettingsUpdated();
+        }
+    }
+
+    //! Register a 10-minute temporal background event when routeId is configured.
+    private function scheduleSync() as Void {
+        if (!(Toybox.System has :ServiceDelegate)) {
+            return;
+        }
+        var routeId = readRouteId();
+        if (routeId.length() == 0) {
+            try {
+                Background.deleteTemporalEvent();
+            } catch (ex) {
+            }
+            return;
+        }
+        try {
+            Background.registerForTemporalEvent(new Time.Duration(SYNC_INTERVAL_SEC));
+        } catch (ex instanceof Background.InvalidBackgroundTimeException) {
+            // Within Garmin's 5-minute temporal cooldown; next scheduled event remains active.
+        } catch (ex) {
+        }
+    }
+
+    private function readRouteId() as String {
+        var raw = null;
+        try {
+            raw = Properties.getValue("routeId");
+        } catch (ex) {
+            return "";
+        }
+        if (!(raw instanceof String)) {
+            return "";
+        }
+        var s = raw as String;
+        var start = 0;
+        var end = s.length();
+        while (start < end) {
+            var ch = s.substring(start, start + 1);
+            if (ch != null && (ch.equals(" ") || ch.equals("\t") || ch.equals("\r") || ch.equals("\n"))) {
+                start += 1;
+            } else {
+                break;
+            }
+        }
+        while (end > start) {
+            var ch = s.substring(end - 1, end);
+            if (ch != null && (ch.equals(" ") || ch.equals("\t") || ch.equals("\r") || ch.equals("\n"))) {
+                end -= 1;
+            } else {
+                break;
+            }
+        }
+        if (end <= start) {
+            return "";
+        }
+        var trimmed = s.substring(start, end);
+        return (trimmed != null) ? trimmed : "";
+    }
+
+    //! Parse `<routeId>` from header line `v1|<routeId>|<version>|<lastMile>`.
+    private function extractHeaderRouteId(text as String) as String {
+        var rest = text.substring(3, text.length());
+        if (rest == null) {
+            return "";
+        }
+        var nl = rest.find("\n");
+        var headerRest = (nl != null) ? rest.substring(0, nl) : rest;
+        if (headerRest == null) {
+            return "";
+        }
+        var bar = headerRest.find("|");
+        if (bar == null || bar <= 0) {
+            return "";
+        }
+        var rid = headerRest.substring(0, bar);
+        return (rid != null) ? rid : "";
+    }
+}
