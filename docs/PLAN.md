@@ -234,7 +234,11 @@ whole Tour Divide corridor ≈ 90 KB; Colorado ≈ 380 KB; New Mexico ≈ 150 KB
 - [~] 4. Regions screen: download whole states before a trip; refresh when online. Built:
   regions.json at deploy (state bounding boxes), Regions screen on the Karoo, offline fixes
   fall back to any saved fixes for the squares
-- [ ] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in
+- [~] 5. Website: "Choose a route" becomes optional (shared well-known routes); email sign-in.
+  Done: `/my/` reworked around fixing stops first (with local browser-only GPX stop lookup via
+  `/tiles/v2/` + `/fixes` + `/papi/stops/lookup`), shared route publishing tucked into an optional
+  drawer, and home page updated with Karoo GitHub Releases download link + sideload instructions.
+  Still to do: email sign-in.
 - [-] Private Strava routes + Karoo linking: parked (superseded by on-device matching)
 
 ## 5d. Later: other devices (parked 2026-12-10)

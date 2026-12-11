@@ -1,15 +1,18 @@
-// "My routes" (PLAN §5b phase 3): riders sign in with Strava, pick a saved route or upload a
-// GPX, the browser finds the stops from the stop map, and the server rebuilds each stop from
-// that map itself before saving. Then it publishes, and the route is in the Karoo's list.
+// "Fix a stop" (/my/, PLAN §5c step 5): riders sign in with Strava, find stops along a
+// shared route or a local GPX file (matched in the browser, never uploaded), and send hours,
+// notes or closure fixes that help every device. Publishing a shared route is optional below.
 import { cellOf, matchGpx } from "../js/match.js";
 
 const $ = (id) => document.getElementById(id);
 const TILES = "/tiles/v2";
 const PENDING_STOP_KEY = "pietown.pendingStop";
+const PASS_SUFFIX = /#p\d+$/;
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
 let found = null;
 let gpxText = null;
 let stravaPage = 1;
+let stravaLoaded = false;
+let tileIndexPromise = null;
 
 function parseCoord(raw, min, max) {
   if (raw === null || raw.trim() === "") return null;
@@ -42,6 +45,19 @@ function clearPendingStop() {
   try { sessionStorage.removeItem(PENDING_STOP_KEY); } catch {}
 }
 
+function getTileIndex() {
+  if (!tileIndexPromise) {
+    tileIndexPromise = fetch(`${TILES}/index.json`).then((r) => {
+      if (!r.ok) throw new Error("The stop map isn't available right now.");
+      return r.json();
+    }).catch((err) => {
+      tileIndexPromise = null;
+      throw err;
+    });
+  }
+  return tileIndexPromise;
+}
+
 function banner(msg, ok = false) {
   $("banner").textContent = msg;
   $("banner").className = "pt-banner " + (ok ? "pt-banner-ok" : "pt-banner-error");
@@ -58,6 +74,7 @@ function askToReconnect(message) {
   b.append(link);
 }
 const say = (msg, cls = "") => { $("result").textContent = msg; $("result").className = "preview " + cls; };
+const sayFixGpx = (msg, cls = "dim") => { $("fixGpxStatus").textContent = msg; $("fixGpxStatus").className = "preview " + cls; };
 
 async function api(path, opts = {}) {
   const res = await fetch(path, { ...opts, headers: { "content-type": "application/json", ...(opts.headers || {}) } });
@@ -94,18 +111,18 @@ async function start() {
   $("who").textContent = `Signed in with Strava · you appear as ${me.user.tag}`;
   $("signedIn").hidden = false;
   showMine(me.routes);
-  loadStrava();
   const routesPromise = loadFixRoutes(me.routes, { keepForm: !!pendingStop });
   if (pendingStop) openDeepLinkedStop(pendingStop, routesPromise);
 }
 
 function showMine(routes) {
+  $("mineCount").textContent = routes.length ? `${routes.length} ${routes.length === 1 ? "route" : "routes"}` : "";
   $("mine").innerHTML = routes.length ? routes.map((r) => {
     const state = r.published_at ? `v${r.current_version} on the Karoo list${r.changed_since ? " · new changes go out within about an hour" : ""}` : "not published yet";
     return `<li data-id="${esc(r.id)}"><div><div class="t">${esc(r.name)}</div>
       <div class="s">${r.stops} stops${r.length_mi ? ` · ${r.length_mi} mi` : ""} · ${state}${r.race_start ? ` · hours from ${esc(r.race_start)}` : ""}</div></div>
       <div>${r.changed_since || !r.published_at ? `<button class="pt-btn pt-btn-primary" data-act="publish">Publish</button> ` : ""}<button class="pt-btn pt-btn-danger" data-act="delete">Delete</button></div></li>`;
-  }).join("") : `<li class="dim">None yet. Add one below.</li>`;
+  }).join("") : `<li class="dim">None yet. You don't need to add a route here unless you want it in the shared catalog.</li>`;
 }
 
 async function refreshMine() {
@@ -113,6 +130,13 @@ async function refreshMine() {
   showMine(routes);
   loadFixRoutes(routes);
 }
+
+$("routesDrawer").addEventListener("toggle", () => {
+  if ($("routesDrawer").open && !stravaLoaded) {
+    stravaLoaded = true;
+    loadStrava();
+  }
+});
 
 $("mine").addEventListener("click", async (e) => {
   const b = e.target.closest("button[data-act]");
@@ -149,7 +173,7 @@ async function publish(id, progress) {
   }
 }
 
-// --- Strava routes -------------------------------------------------------------
+// --- Strava routes (optional catalog drawer) -----------------------------------
 
 async function loadStrava(more = false) {
   if (!more) { stravaPage = 1; $("stravaList").innerHTML = `<li class="dim">Loading your Strava routes…</li>`; }
@@ -183,7 +207,7 @@ $("stravaList").addEventListener("click", async (e) => {
   } catch (x) { say("Couldn't get it from Strava: " + x.message, "err"); }
 });
 
-// --- GPX upload ---------------------------------------------------------------
+// --- GPX upload (optional catalog drawer) --------------------------------------
 
 $("gpxFile").addEventListener("change", async () => {
   const f = $("gpxFile").files[0];
@@ -200,10 +224,11 @@ for (const [tab, pane] of [["tabStrava", "paneStrava"], ["tabGpx", "paneGpx"]]) 
     for (const t of ["tabStrava", "tabGpx"]) $(t).classList.toggle("on", t === tab);
     $("paneStrava").hidden = pane !== "paneStrava";
     $("paneGpx").hidden = pane !== "paneGpx";
+    if (pane === "paneStrava" && !stravaLoaded) { stravaLoaded = true; loadStrava(); }
   });
 }
 
-// --- find + save --------------------------------------------------------------
+// --- find + save (optional catalog drawer) -------------------------------------
 
 function openForm(name, source) {
   found = null;
@@ -217,7 +242,7 @@ function openForm(name, source) {
 async function find() {
   say("Loading the stop map…");
   try {
-    const index = await fetch(`${TILES}/index.json`).then((r) => { if (!r.ok) throw new Error("The stop map isn't available right now."); return r.json(); });
+    const index = await getTileIndex();
     found = await matchGpx(gpxText, {
       routeId: "new",
       index,
@@ -279,9 +304,110 @@ $("addForm").addEventListener("submit", async (ev) => {
   }
 });
 
-// --- fix a stop -----------------------------------------------------------------
+// --- fix a stop (primary workflow) ---------------------------------------------
 
-const fix = { routes: [], stops: [], pending: new Set(), stop: null };
+const fix = {
+  mode: "route", // "route" | "gpx"
+  routes: [],
+  stops: [],
+  gpxStops: [],
+  gpxName: null,
+  pending: new Set(),
+  stop: null,
+  route: null,
+};
+
+function activeFixStops() {
+  return fix.mode === "gpx" ? fix.gpxStops : fix.stops;
+}
+
+function activeFixQuery() {
+  return (fix.mode === "gpx" ? $("fixGpxSearch").value : $("fixSearch").value).trim().toLowerCase();
+}
+
+function setFixMode(mode) {
+  fix.mode = mode;
+  $("fixTabRoute").classList.toggle("on", mode === "route");
+  $("fixTabRoute").setAttribute("aria-selected", String(mode === "route"));
+  $("fixTabGpx").classList.toggle("on", mode === "gpx");
+  $("fixTabGpx").setAttribute("aria-selected", String(mode === "gpx"));
+  $("fixPaneRoute").hidden = mode !== "route";
+  $("fixPaneGpx").hidden = mode !== "gpx";
+  renderFix();
+}
+
+$("fixTabRoute").addEventListener("click", () => setFixMode("route"));
+$("fixTabGpx").addEventListener("click", () => setFixMode("gpx"));
+
+async function fetchFixesForCells(cells) {
+  const out = new Map();
+  for (let i = 0; i < cells.length; i += 600) {
+    const chunk = cells.slice(i, i + 600);
+    const res = await fetch(`/fixes?cells=${encodeURIComponent(chunk.join(","))}`).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+    if (res && Array.isArray(res.stops)) {
+      for (const s of res.stops) out.set(s.id, s);
+    }
+  }
+  return out;
+}
+
+$("fixGpxFile").addEventListener("change", async () => {
+  const f = $("fixGpxFile").files[0];
+  if (!f) return;
+  if (f.size > 30e6) { banner("That file is over 30 MB; is it really a GPX?"); return; }
+  $("fixForm").hidden = true;
+  fix.gpxStops = [];
+  fix.gpxName = f.name;
+  renderFix();
+  sayFixGpx("Loading the stop map…");
+  try {
+    const text = await f.text();
+    const index = await getTileIndex();
+    const matched = await matchGpx(text, {
+      routeId: "local",
+      index,
+      fetchTile: (c) => fetch(`${TILES}/${c}.json`).then((r) => { if (!r.ok) throw new Error(`map area ${c}: HTTP ${r.status}`); return r.json(); }),
+      onProgress: (d, n) => sayFixGpx(`Finding stops: map area ${d} of ${n}…`),
+    });
+    const cells = [...new Set(matched.pois.map((p) => cellOf(p.lat, p.lon)))];
+    const liveFixes = cells.length ? await fetchFixesForCells(cells) : new Map();
+
+    // Collapse repeat passes (#p2, #p3) to one physical stop per row so each stop is easy to edit.
+    const seen = new Set();
+    const rows = [];
+    for (const p of matched.pois) {
+      const baseId = p.id.replace(PASS_SUFFIX, "");
+      if (seen.has(baseId)) continue;
+      seen.add(baseId);
+      const live = liveFixes.get(baseId);
+      rows.push({
+        id: baseId,
+        name: live?.name || p.name,
+        category: live?.category || p.category,
+        lat: live?.lat ?? p.lat,
+        lon: live?.lon ?? p.lon,
+        tz: live?.tz || p.tz,
+        route_mile: p.routeMile,
+        hours: live ? live.hours : p.hours,
+        hours_verified_at: live ? live.hoursVerifiedAt : p.hoursVerifiedAt,
+        notes: live ? live.notes : p.notes,
+        closed: live ? !!live.closed : false,
+        _fromLocalGpx: true,
+      });
+    }
+    fix.gpxStops = rows;
+    const notes = [`Found ${rows.length} stops along ${matched.name || f.name} (${matched.lengthMi.toFixed(1)} mi). Your GPX stays on your device.`];
+    if (matched.uncovered.length) {
+      notes.push(`Part of this GPX is outside the current stop map (${index.sources.filter((s) => s.includes("/")).map((s) => s.split("/").pop().replace(/-/g, " ")).join(", ")}).`);
+    }
+    sayFixGpx(notes.join("\n"), matched.uncovered.length ? "err" : "ok");
+    renderFix();
+  } catch (e) {
+    fix.gpxStops = [];
+    sayFixGpx("Couldn't read that GPX: " + e.message, "err");
+    renderFix();
+  }
+});
 
 async function loadFixRoutes(mine, opts = {}) {
   const cat = await fetch("/catalog").then((r) => r.json()).catch(() => ({ routes: [] }));
@@ -295,22 +421,36 @@ async function loadFixRoutes(mine, opts = {}) {
 
 async function loadFixStops(opts = {}) {
   if (!opts.keepForm) $("fixForm").hidden = true;
-  $("fixList").innerHTML = `<li class="dim">Loading stops…</li>`;
+  if (fix.mode === "route") $("fixList").innerHTML = `<li class="dim">Loading stops…</li>`;
   try {
     const r = await api(`/papi/routes/${encodeURIComponent($("fixRoute").value)}/stops`);
     fix.stops = r.stops;
     fix.pending = new Set(r.pending.map((p) => p.stop_id));
     fix.route = r.route;
-    renderFix();
-  } catch (e) { $("fixList").innerHTML = `<li class="dim">${esc(e.message)}</li>`; }
+    if (fix.mode === "route") renderFix();
+  } catch (e) {
+    if (fix.mode === "route") $("fixList").innerHTML = `<li class="dim">${esc(e.message)}</li>`;
+  }
 }
 
 function renderFix() {
-  if (!fix.routes.length) { $("fixList").innerHTML = ""; return; }
-  const q = $("fixSearch").value.trim().toLowerCase();
+  const sourceStops = activeFixStops();
+  if (fix.mode === "route" && !fix.routes.length) {
+    $("fixCount").textContent = "";
+    $("fixList").innerHTML = "";
+    return;
+  }
+  if (fix.mode === "gpx" && !sourceStops.length) {
+    $("fixCount").textContent = "";
+    $("fixList").innerHTML = `<li class="dim">Choose a GPX file above to list every stop along it — without uploading your route.</li>`;
+    return;
+  }
+  const q = activeFixQuery();
   const missing = $("fixMissing").checked;
-  const rows = fix.stops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
-  $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pt-status pt-status-unknown">Your fix is waiting</span>` : ""}</div>
+  const rows = sourceStops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
+  $("fixCount").textContent = `${rows.length} of ${sourceStops.length} stops`;
+  const selectedId = !$("fixForm").hidden && fix.stop ? fix.stop.id : null;
+  $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"${s.id === selectedId ? ' class="sel"' : ""}><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pt-status pt-status-unknown">Your fix is waiting</span>` : ""}</div>
     <div class="s">mi ${s.route_mile.toFixed(1)} · ${esc(s.category)}${s.closed ? " · closed" : ""} · ${s.hours ? esc(s.hours) : "no hours"}</div></div></li>`).join("")
     + (rows.length > 300 ? `<li class="dim">…${rows.length - 300} more: search to narrow down</li>` : "")
     || `<li class="dim">No stops match.</li>`;
@@ -392,31 +532,40 @@ function openFixForm(s, opts = {}) {
   $("fxMsg").textContent = "";
   $("fxPreview").textContent = "";
   $("fixForm").hidden = false;
+  for (const li of $("fixList").children) li.classList.toggle("sel", li.dataset.id === s.id);
   $("fixForm").scrollIntoView({ behavior: "smooth", block: opts.scrollCenter ? "center" : "nearest" });
 }
 
-async function openDeepLinkedStop(target, routesPromise) {
+async function lookupAndOpenStop(target, opts = {}) {
   const params = new URLSearchParams({ id: target.id });
   if (typeof target.lat === "number" && typeof target.lon === "number") {
     params.set("lat", String(target.lat));
     params.set("lon", String(target.lon));
   }
-  try {
-    const r = await api(`/papi/stops/lookup?${params.toString()}`);
-    clearPendingStop();
-    await routesPromise;
-    const stop = {
-      ...r.stop,
-      _inDb: r.inDb,
-      _phone: r.phone ?? null,
-      _website: r.website ?? null,
-      _town: r.town ?? null,
-      _pending: !!r.pending,
-    };
+  const r = await api(`/papi/stops/lookup?${params.toString()}`);
+  const stop = {
+    ...r.stop,
+    _inDb: r.inDb,
+    _phone: r.phone ?? null,
+    _website: r.website ?? null,
+    _town: r.town ?? null,
+    _pending: !!r.pending,
+  };
+  if (typeof target.route_mile === "number") {
+    stop.route_mile = target.route_mile;
+  } else {
     const onRoute = fix.stops.find((x) => x.id === stop.id);
     if (onRoute && typeof onRoute.route_mile === "number") stop.route_mile = onRoute.route_mile;
-    if (r.pending) fix.pending.add(stop.id);
-    openFixForm(stop, { scrollCenter: true });
+  }
+  if (r.pending) fix.pending.add(stop.id);
+  openFixForm(stop, opts);
+}
+
+async function openDeepLinkedStop(target, routesPromise) {
+  try {
+    await routesPromise;
+    await lookupAndOpenStop(target, { scrollCenter: true });
+    clearPendingStop();
   } catch (e) {
     if (e.status !== 401) {
       clearPendingStop();
@@ -427,14 +576,27 @@ async function openDeepLinkedStop(target, routesPromise) {
 
 $("fixRoute").addEventListener("change", () => loadFixStops());
 $("fixSearch").addEventListener("input", renderFix);
+$("fixGpxSearch").addEventListener("input", renderFix);
 $("fixMissing").addEventListener("change", renderFix);
-$("fixList").addEventListener("click", (e) => {
+$("fixList").addEventListener("click", async (e) => {
   const li = e.target.closest("li[data-id]");
   if (!li) return;
-  const s = fix.stops.find((x) => x.id === li.dataset.id);
-  if (s) openFixForm(s);
+  const s = activeFixStops().find((x) => x.id === li.dataset.id);
+  if (!s) return;
+  if (s._fromLocalGpx) {
+    try {
+      await lookupAndOpenStop(s);
+    } catch (err) {
+      if (err.status !== 401) banner("Couldn't open that stop: " + err.message);
+    }
+    return;
+  }
+  openFixForm(s);
 });
-$("fxCancel").addEventListener("click", () => { $("fixForm").hidden = true; });
+$("fxCancel").addEventListener("click", () => {
+  $("fixForm").hidden = true;
+  for (const li of $("fixList").children) li.classList.remove("sel");
+});
 
 let fxTimer = null;
 $("fxHours").addEventListener("input", () => { clearTimeout(fxTimer); fxTimer = setTimeout(fxPreview, 400); });
@@ -442,7 +604,7 @@ async function fxPreview() {
   const s = fix.stop, hours = $("fxHours").value.trim(), p = $("fxPreview");
   if (!s || !hours) { p.textContent = ""; return; }
   try {
-    const from = fix.route?.race_start && fix.route.race_start > new Date().toISOString().slice(0, 10) ? fix.route.race_start : undefined;
+    const from = fix.mode === "route" && fix.route?.race_start && fix.route.race_start > new Date().toISOString().slice(0, 10) ? fix.route.race_start : undefined;
     const r = await post("/papi/hours/preview", { hours, tz: s.tz, lat: s.lat, lon: s.lon, from, days: 7 });
     if (!r.ok) {
       p.className = "preview err";
@@ -476,10 +638,12 @@ $("fixForm").addEventListener("submit", async (ev) => {
     const r = await post(`/papi/stops/suggest?id=${encodeURIComponent(s.id)}`, body);
     s._inDb = true;
     const onRoute = fix.stops.find((x) => x.id === s.id);
+    const onGpx = fix.gpxStops.find((x) => x.id === s.id);
     if (r.result === "applied") {
       Object.assign(s, r.stop);
       if (onRoute) Object.assign(onRoute, r.stop);
-      banner(`Thanks! ${s.name} is updated${r.reason === "agreement" ? " (another rider reported the same)" : ""}. Routes through it get the change at their next publish.`, true);
+      if (onGpx) Object.assign(onGpx, r.stop);
+      banner(`Thanks! ${s.name} is updated${r.reason === "agreement" ? " (another rider reported the same)" : ""}. Devices and routes pick it up automatically.`, true);
     } else {
       fix.pending.add(s.id);
       s._pending = true;
