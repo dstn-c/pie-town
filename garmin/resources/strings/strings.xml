@@ -1,12 +1,12 @@
 <strings xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="https://developer.garmin.com/downloads/connect-iq/resources.xsd">
     <string id="AppName">Pie Town</string>
-    <string id="RouteIdTitle">Route ID</string>
-    <string id="RouteIdPrompt">Published route ID on pietown.bike (e.g. unbound-xl-2026)</string>
+    <string id="RouteIdTitle">Route ID (or auto)</string>
+    <string id="RouteIdPrompt">auto = GPS nearby stops, or enter a pietown.bike route ID (e.g. tour-divide-2027)</string>
     <string id="ImperialTitle">Imperial units (mi)</string>
     <string id="DefaultSpeedTitle">Default speed (mph)</string>
     <string id="DefaultSpeedPrompt">Fallback speed before moving average is ready</string>
     <string id="TightMarginTitle">Tight margin (min)</string>
     <string id="TightMarginPrompt">Mark TIGHT when stop closes within this many minutes of ETA</string>
     <string id="RouteLengthTitle">Route length override (mi)</string>
-    <string id="RouteLengthPrompt">0 = auto from feed header</string>
+    <string id="RouteLengthPrompt">Route mode only: 0 = auto from feed header</string>
 </strings>

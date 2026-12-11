@@ -37,6 +37,12 @@ class PieTownApp extends Application.AppBase {
         return [new PieTownBg()];
     }
 
+    //! Trigger an immediate sync (or earliest allowed by Garmin's 5-min cooldown),
+    //! called when GPS fix arrives in auto mode or settings change.
+    public function requestSyncSoon() as Void {
+        scheduleSync();
+    }
+
     (:typecheck(disableBackgroundCheck))
     public function onBackgroundData(data as PersistableType) as Void {
         if (!(data instanceof String)) {
@@ -64,14 +70,19 @@ class PieTownApp extends Application.AppBase {
         }
 
         var prefix = text.substring(0, 3);
-        if (prefix == null || !prefix.equals("v1|")) {
+        var isV1 = (prefix != null && prefix.equals("v1|"));
+        var isV2 = (prefix != null && prefix.equals("v2|"));
+        if (!isV1 && !isV2) {
             scheduleSync();
             return;
         }
 
-        var feedRoute = extractHeaderRouteId(text);
-        if (feedRoute.length() == 0) {
-            feedRoute = readRouteId();
+        var feedRoute = "auto";
+        if (isV1) {
+            feedRoute = extractHeaderRouteId(text);
+            if (feedRoute.length() == 0) {
+                feedRoute = readRouteId();
+            }
         }
 
         var prevRoute = Storage.getValue("feedRoute");
@@ -100,15 +111,21 @@ class PieTownApp extends Application.AppBase {
         }
     }
 
-    //! Register a 5-minute temporal background event (immediate on first sync) when routeId is configured.
+    //! Register a 5-minute temporal background event (immediate when eligible)
+    //! for both auto GPS-nearby mode and named-route mode.
     private function scheduleSync() as Void {
         if (!(Toybox.System has :ServiceDelegate)) {
             return;
         }
+
         var routeId = readRouteId();
-        if (routeId.length() == 0) {
+        var autoMode = isAutoMode(routeId);
+
+        // In auto mode with no stored GPS position yet, schedule a 5-minute fallback timer
+        // instead of burning the immediate slot on ERR|NO_GPS before the first GPS fix arrives.
+        if (autoMode && (Storage.getValue("lastLat") == null || Storage.getValue("lastLon") == null)) {
             try {
-                Background.deleteTemporalEvent();
+                Background.registerForTemporalEvent(new Time.Duration(SYNC_INTERVAL_SEC));
             } catch (ex) {
             }
             return;
@@ -139,15 +156,19 @@ class PieTownApp extends Application.AppBase {
         }
     }
 
+    private function isAutoMode(routeId as String) as Boolean {
+        return routeId.length() == 0 || routeId.toLower().equals("auto");
+    }
+
     private function readRouteId() as String {
         var raw = null;
         try {
             raw = Properties.getValue("routeId");
         } catch (ex) {
-            return "";
+            return "auto";
         }
         if (!(raw instanceof String)) {
-            return "";
+            return "auto";
         }
         var s = raw as String;
         var start = 0;

@@ -7,6 +7,7 @@ import Toybox.System;
 
 //! Minimal background service delegate for Edge 530 (~16-20 KB background RAM).
 //! Fetches compact plain-text stop feed (never JSON) and returns raw text via Background.exit().
+//! Supports both automatic GPS-nearby mode (`v2|`) and named route-mile mode (`v1|`).
 (:background)
 class PieTownBg extends System.ServiceDelegate {
     private const MAX_FEED_CHARS = 3500;
@@ -17,36 +18,55 @@ class PieTownBg extends System.ServiceDelegate {
 
     public function onTemporalEvent() as Void {
         var routeId = readRouteId();
-        if (routeId.length() == 0) {
-            Background.exit(null);
-            return;
-        }
+        var url = "";
 
-        if (!System.getDeviceSettings().phoneConnected) {
-            Background.exit("ERR|NO_PHONE");
-            return;
-        }
-
-        var fromMile = 0.0f;
-        var cachedRoute = Storage.getValue("feedRoute");
-        if (cachedRoute instanceof String && (cachedRoute as String).equals(routeId)) {
-            var storedMile = Storage.getValue("lastMile");
-            var mileVal = 0.0f;
-            if (storedMile instanceof Float) {
-                mileVal = storedMile as Float;
-            } else if (storedMile instanceof Number) {
-                mileVal = (storedMile as Number).toFloat();
-            } else if (storedMile instanceof Double) {
-                mileVal = (storedMile as Double).toFloat();
+        if (isAutoMode(routeId)) {
+            var latVal = readStoredFloat("lastLat");
+            var lonVal = readStoredFloat("lastLon");
+            if (latVal == null || lonVal == null
+                || latVal < -90.0f || latVal > 90.0f
+                || lonVal < -180.0f || lonVal > 180.0f
+                || (latVal == 0.0f && lonVal == 0.0f)) {
+                Background.exit("ERR|NO_GPS");
+                return;
             }
-            if (mileVal > 0.5f) {
-                fromMile = mileVal - 0.5f;
-            }
-        }
 
-        var url = "https://pietown.bike/garmin/" + routeId
-            + "?from=" + fromMile.format("%.1f")
-            + "&limit=20&cat=FW";
+            if (!System.getDeviceSettings().phoneConnected) {
+                Background.exit("ERR|NO_PHONE");
+                return;
+            }
+
+            url = "https://pietown.bike/garmin/nearby?lat="
+                + latVal.format("%.2f")
+                + "&lon=" + lonVal.format("%.2f")
+                + "&cat=FW";
+
+            var storedHdg = Storage.getValue("lastHdg");
+            if (storedHdg instanceof Number) {
+                var hdg = storedHdg as Number;
+                if (hdg >= 0 && hdg <= 359) {
+                    url = url + "&hdg=" + hdg.toString();
+                }
+            }
+        } else {
+            if (!System.getDeviceSettings().phoneConnected) {
+                Background.exit("ERR|NO_PHONE");
+                return;
+            }
+
+            var fromMile = 0.0f;
+            var cachedRoute = Storage.getValue("feedRoute");
+            if (cachedRoute instanceof String && (cachedRoute as String).equals(routeId)) {
+                var mileVal = readStoredFloat("lastMile");
+                if (mileVal != null && mileVal > 0.5f) {
+                    fromMile = mileVal - 0.5f;
+                }
+            }
+
+            url = "https://pietown.bike/garmin/" + routeId
+                + "?from=" + fromMile.format("%.1f")
+                + "&limit=20&cat=FW";
+        }
 
         var options = {
             :method => Communications.HTTP_REQUEST_METHOD_GET,
@@ -75,7 +95,7 @@ class PieTownBg extends System.ServiceDelegate {
             return;
         }
         var prefix = text.substring(0, 3);
-        if (prefix == null || !prefix.equals("v1|")) {
+        if (prefix == null || (!prefix.equals("v1|") && !prefix.equals("v2|"))) {
             Background.exit("ERR|BAD_FMT");
             return;
         }
@@ -87,16 +107,34 @@ class PieTownBg extends System.ServiceDelegate {
         Background.exit(text);
     }
 
+    private function isAutoMode(routeId as String) as Boolean {
+        return routeId.length() == 0 || routeId.toLower().equals("auto");
+    }
+
+    private function readStoredFloat(key as String) as Float? {
+        var val = Storage.getValue(key);
+        if (val instanceof Float) {
+            return val as Float;
+        }
+        if (val instanceof Double) {
+            return (val as Double).toFloat();
+        }
+        if (val instanceof Number) {
+            return (val as Number).toFloat();
+        }
+        return null;
+    }
+
     //! Read and trim routeId property safely without toCharArray() allocations.
     private function readRouteId() as String {
         var raw = null;
         try {
             raw = Properties.getValue("routeId");
         } catch (ex) {
-            return "";
+            return "auto";
         }
         if (!(raw instanceof String)) {
-            return "";
+            return "auto";
         }
         var s = raw as String;
         var start = 0;
