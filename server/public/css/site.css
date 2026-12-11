@@ -116,3 +116,6 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
   .pt-stop-mile { grid-area: mile; font-size: 13px; } .pt-stop-meta { grid-area: meta; }
 }
 @media (max-width: 760px) { .pt-header { padding: var(--space-3) var(--space-4); } .pt-card { padding: var(--space-4); } }
+
+/* Under the hero buttons: how to pick the Hammerhead app in the share sheet. */
+.share-hint { margin-top: 12px; max-width: 60ch; }

@@ -6,6 +6,8 @@ const APK_URL = "https://github.com/dstn-c/pie-town/releases/latest/download/pie
 const shareBtn = document.getElementById("shareKaroo");
 if (shareBtn && typeof navigator !== "undefined" && typeof navigator.share === "function") {
   shareBtn.hidden = false;
+  const hint = document.getElementById("shareKarooHint");
+  if (hint) hint.hidden = false;
   shareBtn.addEventListener("click", async () => {
     try {
       await navigator.share({
