@@ -115,7 +115,8 @@ jobs:
           mkdir -p dist
           OUT_APK="dist/pie-town-${TAG}.apk"
           cp "$APK_IN" "$OUT_APK"
-          (cd dist && sha256sum "pie-town-${TAG}.apk" > "pie-town-${TAG}.apk.sha256")
+          cp "$APK_IN" "dist/pie-town.apk"
+          (cd dist && sha256sum "pie-town-${TAG}.apk" "pie-town.apk" > "pie-town-${TAG}.apk.sha256")
           ls -lh dist/
 
       - name: Clean up decoded keystore
@@ -131,9 +132,10 @@ jobs:
           generate_release_notes: true
           body: |
             ### Install on Hammerhead Karoo
-            1. Download **`pie-town-${{ steps.meta.outputs.tag }}.apk`** on your phone.
-            2. Share/open it with the **Hammerhead Companion** app to sideload onto your Karoo (or install via `adb install`).
+            1. On your phone, **long-press** [`pie-town.apk`](https://github.com/dstn-c/pie-town/releases/latest/download/pie-town.apk) (or `pie-town-${{ steps.meta.outputs.tag }}.apk` below) → **Share** → **Hammerhead Companion** (Karoo 3 on Wi-Fi), or install over USB with `adb install -r pie-town-${{ steps.meta.outputs.tag }}.apk`.
+            2. Tap **Install** on your Karoo when the prompt appears.
             3. Add the **Resupply** and **Stops ahead** fields (under **Pie Town**) to a ride page.
           files: |
+            karoo/dist/pie-town.apk
             karoo/dist/pie-town-${{ steps.meta.outputs.tag }}.apk
             karoo/dist/pie-town-${{ steps.meta.outputs.tag }}.apk.sha256
