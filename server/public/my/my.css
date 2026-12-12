@@ -34,6 +34,8 @@ form { display: grid; gap: var(--space-4); margin-top: var(--space-4); border-to
 .tab.on { border-color: var(--crust); color: var(--crust); box-shadow: inset 0 0 0 1px var(--crust); }
 .filter-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; margin-top: var(--space-3); }
 #fixGpxStatus { margin-top: var(--space-2); }
+.gpx-actions { display: flex; align-items: center; gap: var(--space-2) var(--space-3); flex-wrap: wrap; margin-top: var(--space-2); }
+.gpx-actions .pt-btn-quiet { height: auto; padding: var(--space-1) var(--space-2); margin-left: calc(-1 * var(--space-2)); }
 
 details.drawer summary.drawer-head { list-style: none; cursor: pointer; display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); font: 600 19px/26px var(--font-display); color: var(--ink); }
 details.drawer summary.drawer-head::-webkit-details-marker { display: none; }

@@ -53,9 +53,15 @@
         <button type="button" id="fixTabGpx" class="pt-btn tab" role="tab" aria-selected="false">Local GPX file</button>
       </div>
 
-      <div id="fixPaneRoute" class="row">
-        <label>Route <select class="pt-input" id="fixRoute"></select></label>
-        <label>Search <input class="pt-input" id="fixSearch" type="search" placeholder="Name or note"></label>
+      <div id="fixPaneRoute">
+        <div class="row">
+          <label>Route <select class="pt-input" id="fixRoute"></select></label>
+          <label>Search <input class="pt-input" id="fixSearch" type="search" placeholder="Name or note"></label>
+        </div>
+        <div id="fixRouteActions" class="gpx-actions" hidden>
+          <a id="fixDownloadRouteGpx" class="pt-btn pt-btn-quiet" href="#" download hidden>Download GPX with stops</a>
+          <span class="dim small">COROS DURA, Wahoo, Garmin Up Ahead (≤180 waypoints)</span>
+        </div>
       </div>
 
       <div id="fixPaneGpx" hidden>
@@ -65,6 +71,10 @@
           <label>Search <input class="pt-input" id="fixGpxSearch" type="search" placeholder="Name or note"></label>
         </div>
         <div id="fixGpxStatus" class="preview dim"></div>
+        <div id="fixGpxActions" class="gpx-actions" hidden>
+          <button type="button" id="fixDownloadLocalGpx" class="pt-btn pt-btn-quiet" hidden>Download GPX with stops &amp; hours</button>
+          <span class="dim small">Injected in your browser — original track stays on your device</span>
+        </div>
       </div>
 
       <div class="filter-bar">

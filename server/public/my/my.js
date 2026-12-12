@@ -349,6 +349,181 @@ $("addForm").addEventListener("submit", async (ev) => {
   }
 });
 
+// --- browser-side GPX waypoint export (zero server upload) ---------------------
+
+const GPX_MAX_WAYPOINTS = 180;
+const GPX_MAX_NAME_LEN = 28;
+const GPX_MAX_HOURS_LEN = 14;
+const GPX_ILLEGAL_XML_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\uFFFE\uFFFF]/g;
+const GPX_WATER_HINT_RE = /\b(water|spring|tap|fountain|spigot|well)\b/i;
+const GPX_BIKE_HINT_RE = /\b(bike|bicycle|cycle|cyclery|velo)\b/i;
+const GPX_SYM = { food: "Food", water: "Water Source", lodging: "Lodging", bike: "Bike Shop" };
+const GPX_DEFAULT_NAME = { food: "Food", water: "Water", lodging: "Lodging", bike: "Bike Shop" };
+
+function xmlEsc(s) {
+  return String(s ?? "")
+    .replace(GPX_ILLEGAL_XML_RE, "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
+function fmt12h(hour, minute) {
+  const h = ((hour % 24) + 24) % 24;
+  const suffix = h < 12 ? "a" : "p";
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return minute === 0 ? `${h12}${suffix}` : `${h12}:${String(minute).padStart(2, "0")}${suffix}`;
+}
+
+function compactSingleHoursRule(rule) {
+  let s = rule.trim().replace(/\s+/g, " ");
+  if (!s) return "";
+  if (/^24\/7$/i.test(s)) return "24/7";
+  if (/^(?:(?:Mo-Su|Su-Sa)(?:\s*,\s*PH)?|PH\s*,\s*(?:Mo-Su|Su-Sa))?\s*0?0:00\s*-\s*24:00$/i.test(s)) return "24/7";
+  if (/^(?:off|closed)$/i.test(s)) return "closed";
+  s = s.replace(/^(?:(?:Mo-Su|Su-Sa)(?:\s*,\s*PH)?|PH\s*,\s*(?:Mo-Su|Su-Sa))\s+/i, "");
+  s = s.replace(/\b(\d{1,2}):(\d{2})\s*-\s*(\d{1,2}):(\d{2})\b/g, (m, h1s, m1s, h2s, m2s) => {
+    const h1 = Number(h1s), m1 = Number(m1s), h2 = Number(h2s), m2 = Number(m2s);
+    if (h1 > 24 || h2 > 24 || m1 > 59 || m2 > 59) return m;
+    if (h1 === 0 && m1 === 0 && h2 === 24 && m2 === 0) return "24h";
+    return `${fmt12h(h1, m1)}-${fmt12h(h2, m2)}`;
+  });
+  s = s.replace(/\b(\d{1,2}):(\d{2})\+/g, (m, hs, ms) => {
+    const h = Number(hs), min = Number(ms);
+    if (h > 24 || min > 59) return m;
+    return `${fmt12h(h, min)}+`;
+  });
+  if (s === "24h") return "24/7";
+  return s.replace(/\s*,\s*/g, ",").replace(/\s+/g, " ").trim();
+}
+
+function formatCompactHours(hours) {
+  if (!hours || typeof hours !== "string") return "";
+  const cleaned = hours.replace(GPX_ILLEGAL_XML_RE, "").replace(/\s+/g, " ").trim();
+  if (!cleaned) return "";
+  if (/^24\/7$/i.test(cleaned)) return "24/7";
+  const parts = cleaned.split(";").map((p) => p.trim()).filter(Boolean);
+  if (!parts.length) return "";
+  const primary = parts.length === 1 ? parts[0] : (parts.find((p) => !/\b(?:off|closed)\b/i.test(p)) ?? parts[0]);
+  const compact = compactSingleHoursRule(primary);
+  if (!compact) return "";
+  return compact.length <= GPX_MAX_HOURS_LEN ? compact : "var hrs";
+}
+
+function formatWaypointName(name, category, hours) {
+  const cleanName = String(name ?? "").replace(GPX_ILLEGAL_XML_RE, "").replace(/\s+/g, " ").trim() || GPX_DEFAULT_NAME[category] || "Stop";
+  const compactHrs = formatCompactHours(hours);
+  const needWaterTag = category === "water" && !GPX_WATER_HINT_RE.test(cleanName);
+  const needBikeTag = category === "bike" && !GPX_BIKE_HINT_RE.test(cleanName);
+  let suffix = "";
+  if (compactHrs) {
+    if (needWaterTag && ` (W ${compactHrs})`.length <= GPX_MAX_NAME_LEN - 8) suffix = ` (W ${compactHrs})`;
+    else if (needBikeTag && ` (Bike ${compactHrs})`.length <= GPX_MAX_NAME_LEN - 8) suffix = ` (Bike ${compactHrs})`;
+    else suffix = ` (${compactHrs})`;
+  } else if (needWaterTag) {
+    suffix = " (W)";
+  } else if (needBikeTag) {
+    suffix = " (Bike)";
+  }
+  if (!suffix) return cleanName.slice(0, GPX_MAX_NAME_LEN).trimEnd();
+  const maxBase = GPX_MAX_NAME_LEN - suffix.length;
+  if (cleanName.length <= maxBase) return `${cleanName}${suffix}`;
+  const sliced = cleanName.slice(0, Math.max(1, maxBase));
+  const trimmed = sliced.replace(/[\s\-–—,:;]+$/, "");
+  return `${trimmed || sliced}${suffix}`;
+}
+
+function waypointPriority(p) {
+  const hasHours = Boolean(typeof p.hours === "string" && p.hours.trim());
+  const verified = Boolean(p.hours_verified_at && String(p.hours_verified_at).trim());
+  if (p.category === "food" || p.category === "water") return hasHours ? (verified ? 0 : 1) : 2;
+  if (p.category === "bike") return hasHours ? (verified ? 3 : 4) : 5;
+  if (p.category === "lodging") return hasHours ? (verified ? 6 : 7) : 8;
+  return 9;
+}
+
+function selectLocalWaypoints(stops, max = GPX_MAX_WAYPOINTS) {
+  const limit = Math.max(1, Math.min(200, Math.floor(max)));
+  const eligible = stops
+    .filter((s) => s && !s.closed && Number.isFinite(s.lat) && Number.isFinite(s.lon) && s.category in GPX_SYM)
+    .sort((a, b) => (a.route_mile ?? Infinity) - (b.route_mile ?? Infinity) || String(a.id ?? "").localeCompare(String(b.id ?? "")));
+  const seen = new Set();
+  const deduped = [];
+  for (const s of eligible) {
+    const key = String(s.id ?? `${s.category}:${s.lat},${s.lon}:${s.name}`).replace(PASS_SUFFIX, "");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(s);
+  }
+  if (deduped.length <= limit) return deduped;
+  return [...deduped]
+    .sort((a, b) =>
+      waypointPriority(a) - waypointPriority(b) ||
+      (a.detour_m ?? Infinity) - (b.detour_m ?? Infinity) ||
+      (a.route_mile ?? Infinity) - (b.route_mile ?? Infinity) ||
+      String(a.id ?? "").localeCompare(String(b.id ?? "")))
+    .slice(0, limit)
+    .sort((a, b) => (a.route_mile ?? Infinity) - (b.route_mile ?? Infinity) || String(a.id ?? "").localeCompare(String(b.id ?? "")));
+}
+
+function formatLocalWaypointXml(s) {
+  const wptName = formatWaypointName(s.name, s.category, s.hours);
+  const parts = [];
+  const rawName = String(s.name ?? "").replace(GPX_ILLEGAL_XML_RE, "").replace(/\s+/g, " ").trim();
+  if (rawName && !wptName.startsWith(rawName)) parts.push(rawName);
+  if (typeof s.route_mile === "number" && Number.isFinite(s.route_mile)) parts.push(`mi ${s.route_mile.toFixed(1)}`);
+  if (typeof s.detour_m === "number" && Number.isFinite(s.detour_m)) {
+    parts.push(s.detour_m > 0 ? `${Math.round(s.detour_m)}m detour` : "on route");
+  }
+  const hours = typeof s.hours === "string" && s.hours.trim() ? s.hours.trim() : null;
+  const verifiedAt = typeof s.hours_verified_at === "string" && s.hours_verified_at.trim() ? s.hours_verified_at.trim() : null;
+  if (hours) parts.push(`Hours: ${hours}${verifiedAt ? ` (verified ${verifiedAt})` : ""}`);
+  else if (verifiedAt) parts.push(`Verified: ${verifiedAt}`);
+  const notes = typeof s.notes === "string" && s.notes.trim() ? s.notes.trim() : null;
+  if (notes) parts.push(notes);
+  const desc = parts.join(" · ");
+  const lines = [
+    `  <wpt lat="${s.lat.toFixed(6)}" lon="${s.lon.toFixed(6)}">`,
+    `    <name>${xmlEsc(wptName)}</name>`,
+  ];
+  if (desc) lines.push(`    <desc>${xmlEsc(desc)}</desc>`);
+  lines.push(
+    `    <sym>${xmlEsc(GPX_SYM[s.category] || "Waypoint")}</sym>`,
+    `    <type>${xmlEsc(s.category)}</type>`,
+    `  </wpt>`,
+  );
+  return lines.join("\n");
+}
+
+function injectWaypointsIntoGpx(originalGpx, stops, max = GPX_MAX_WAYPOINTS) {
+  const selected = selectLocalWaypoints(stops, max);
+  if (!selected.length) return originalGpx;
+  const tokenRe = /<!--[\s\S]*?-->|<!\[CDATA\[[\s\S]*?\]\]>|<(?:[a-zA-Z_][\w.-]*:)?(?:rte|trk)(?=[\s>/])|<\/(?:[a-zA-Z_][\w.-]*:)?gpx\s*>/gi;
+  let idx = -1;
+  let m;
+  while ((m = tokenRe.exec(originalGpx)) !== null) {
+    if (m[0].startsWith("<!--") || m[0].startsWith("<![CDATA[")) continue;
+    idx = m.index;
+    break;
+  }
+  if (idx < 0) throw new Error("GPX file is missing <trk>, <rte>, or </gpx>.");
+  let insertAt = idx;
+  let lineStart = idx;
+  while (lineStart > 0 && (originalGpx[lineStart - 1] === " " || originalGpx[lineStart - 1] === "\t")) {
+    lineStart--;
+  }
+  if (lineStart === 0 || originalGpx[lineStart - 1] === "\n" || originalGpx[lineStart - 1] === "\r") {
+    insertAt = lineStart;
+  }
+  const wptXml = selected.map(formatLocalWaypointXml).join("\n");
+  const before = originalGpx.slice(0, insertAt);
+  const after = originalGpx.slice(insertAt);
+  const prefix = before.length === 0 || before.endsWith("\n") ? "" : "\n";
+  return `${before}${prefix}${wptXml}\n${after}`;
+}
+
 // --- fix a stop (primary workflow) ---------------------------------------------
 
 const fix = {
@@ -357,10 +532,33 @@ const fix = {
   stops: [],
   gpxStops: [],
   gpxName: null,
+  localGpxText: null,
   pending: new Set(),
   stop: null,
   route: null,
 };
+
+function updateRouteGpxDownload() {
+  const id = $("fixRoute").value;
+  const r = fix.routes.find((x) => x.id === id);
+  const ok = Boolean(r && r.published);
+  const link = $("fixDownloadRouteGpx");
+  if (ok) {
+    link.href = `/gpx/${encodeURIComponent(r.id)}.gpx`;
+    link.download = `${r.id}-pietown.gpx`;
+  } else {
+    link.href = "#";
+    link.removeAttribute("download");
+  }
+  link.hidden = !ok;
+  $("fixRouteActions").hidden = !ok;
+}
+
+function updateLocalGpxDownload() {
+  const ok = Boolean(fix.localGpxText && fix.gpxStops.some((s) => !s.closed));
+  $("fixDownloadLocalGpx").hidden = !ok;
+  $("fixGpxActions").hidden = !ok;
+}
 
 function activeFixStops() {
   return fix.mode === "gpx" ? fix.gpxStops : fix.stops;
@@ -403,6 +601,8 @@ $("fixGpxFile").addEventListener("change", async () => {
   $("fixForm").hidden = true;
   fix.gpxStops = [];
   fix.gpxName = f.name;
+  fix.localGpxText = null;
+  updateLocalGpxDownload();
   renderFix();
   sayFixGpx("Loading the stop map…");
   try {
@@ -433,6 +633,7 @@ $("fixGpxFile").addEventListener("change", async () => {
         lon: live?.lon ?? p.lon,
         tz: live?.tz || p.tz,
         route_mile: p.routeMile,
+        detour_m: p.detourM,
         hours: live ? live.hours : p.hours,
         hours_verified_at: live ? live.hoursVerifiedAt : p.hoursVerifiedAt,
         notes: live ? live.notes : p.notes,
@@ -440,7 +641,9 @@ $("fixGpxFile").addEventListener("change", async () => {
         _fromLocalGpx: true,
       });
     }
+    fix.localGpxText = text;
     fix.gpxStops = rows;
+    updateLocalGpxDownload();
     const notes = [`Found ${rows.length} stops along ${matched.name || f.name} (${matched.lengthMi.toFixed(1)} mi). Your GPX stays on your device.`];
     if (matched.uncovered.length) {
       notes.push(`Part of this GPX is outside the current stop map (${index.sources.filter((s) => s.includes("/")).map((s) => s.split("/").pop().replace(/-/g, " ")).join(", ")}).`);
@@ -448,19 +651,44 @@ $("fixGpxFile").addEventListener("change", async () => {
     sayFixGpx(notes.join("\n"), matched.uncovered.length ? "err" : "ok");
     renderFix();
   } catch (e) {
+    fix.localGpxText = null;
     fix.gpxStops = [];
+    updateLocalGpxDownload();
     sayFixGpx("Couldn't read that GPX: " + e.message, "err");
     renderFix();
+  }
+});
+
+$("fixDownloadLocalGpx").addEventListener("click", () => {
+  if (!fix.localGpxText || !fix.gpxStops.length) return;
+  try {
+    const enriched = injectWaypointsIntoGpx(fix.localGpxText, fix.gpxStops, GPX_MAX_WAYPOINTS);
+    const baseName = (fix.gpxName || "route").replace(/\.(gpx|xml)+$/i, "") || "route";
+    const blob = new Blob([enriched], { type: "application/gpx+xml;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${baseName}-pietown.gpx`;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+  } catch (e) {
+    banner("Couldn't build GPX: " + e.message);
   }
 });
 
 async function loadFixRoutes(mine, opts = {}) {
   const cat = await fetch("/catalog").then((r) => r.json()).catch(() => ({ routes: [] }));
   const seen = new Set();
-  fix.routes = [...mine.map((r) => ({ id: r.id, name: `${r.name} (yours)` })), ...cat.routes.map((r) => ({ id: r.id, name: r.name }))].filter((r) => !seen.has(r.id) && seen.add(r.id));
+  fix.routes = [
+    ...mine.map((r) => ({ id: r.id, name: `${r.name} (yours)`, published: Boolean(r.published_at) })),
+    ...cat.routes.map((r) => ({ id: r.id, name: r.name, published: true })),
+  ].filter((r) => !seen.has(r.id) && seen.add(r.id));
   const keep = $("fixRoute").value;
   $("fixRoute").innerHTML = fix.routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
   if (keep && fix.routes.some((r) => r.id === keep)) $("fixRoute").value = keep;
+  updateRouteGpxDownload();
   if (fix.routes.length) await loadFixStops(opts);
 }
 
@@ -619,7 +847,7 @@ async function openDeepLinkedStop(target, routesPromise) {
   }
 }
 
-$("fixRoute").addEventListener("change", () => loadFixStops());
+$("fixRoute").addEventListener("change", () => { updateRouteGpxDownload(); loadFixStops(); });
 $("fixSearch").addEventListener("input", renderFix);
 $("fixGpxSearch").addEventListener("input", renderFix);
 $("fixMissing").addEventListener("change", renderFix);
@@ -695,6 +923,7 @@ $("fixForm").addEventListener("submit", async (ev) => {
       banner(`Thanks! Your fix for ${s.name} is waiting for a second rider or a moderator.`, true);
     }
     $("fixForm").hidden = true;
+    updateLocalGpxDownload();
     renderFix();
   } catch (e) {
     $("fxMsg").textContent = "Not sent: " + e.message;
