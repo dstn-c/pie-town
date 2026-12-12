@@ -9,7 +9,7 @@
   <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/site.css?v=2">
-  <link rel="stylesheet" href="/race/race.css">
+  <link rel="stylesheet" href="/race/race.css?v=2">
 </head>
 <body>
   <header class="pt-header">
@@ -34,7 +34,34 @@
 
       <div class="watch pt-card">
         <h2 class="t-heading-1">Where's your rider?</h2>
-        <p class="dim">Take the rider's mile from the race tracker. The pace is their average including stops; many Tour Divide riders average 7–10 mph over a day.</p>
+        <p class="dim">Drag the rider along the course or slide the mile bar below — or enter a mile from the race tracker. Average mph includes stops (many Tour Divide riders average 7–10 mph over a day).</p>
+
+        <div class="course-map-wrap" id="mapWrap" hidden>
+          <div class="course-map-bar">
+            <div class="map-view-toggle" role="group" aria-label="Map zoom">
+              <button type="button" id="mapZoomFull" class="map-btn on" aria-pressed="true">Full route</button>
+              <button type="button" id="mapZoomRider" class="map-btn" aria-pressed="false">Around rider</button>
+            </div>
+            <div class="map-legend" aria-hidden="true">
+              <span class="leg"><i class="dot dot-rider"></i>Rider</span>
+              <span class="leg"><i class="dot dot-open"></i>Open</span>
+              <span class="leg"><i class="dot dot-closed"></i>Closed</span>
+              <span class="leg"><i class="dot dot-unknown"></i>?</span>
+            </div>
+          </div>
+          <svg id="raceMap" class="course-map" viewBox="0 0 720 340" role="img" aria-label="Interactive course map. Drag along the route to set rider mileage."></svg>
+          <div id="mapHint" class="map-hint dim small" aria-live="polite">Drag on the map or use the slider below to move the rider along the route.</div>
+        </div>
+
+        <div class="mile-slider-wrap">
+          <div class="mile-slider-head">
+            <label for="wMileSlider" class="t-body-strong">Rider position on course</label>
+            <span id="wMileReadout" class="t-mile dim">Mile 0.0</span>
+          </div>
+          <input id="wMileSlider" class="mile-slider" type="range" min="0" max="100" step="0.5" value="0" aria-label="Rider mileage along route">
+          <div class="mile-ticks t-mile dim" id="wMileTicks" aria-hidden="true"></div>
+        </div>
+
         <form id="watch" class="watch-form">
           <label>Mile <input id="wMile" type="number" min="0" step="0.1" value="0" inputmode="decimal"></label>
           <label>Average mph <input id="wMph" type="number" min="1" max="25" step="0.5" value="8" inputmode="decimal"></label>
@@ -71,6 +98,6 @@
       Stop data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders. Built largely with AI. <a href="/about/">About</a> · <a href="/privacy/">Privacy</a>
     </footer>
   </div>
-  <script type="module" src="/race/race.js"></script>
+  <script type="module" src="/race/race.js?v=2"></script>
 </body>
 </html>

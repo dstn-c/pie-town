@@ -1,6 +1,7 @@
 // Public route files, at the same URLs the Karoo already uses (docs/route-delivery.md):
 //   /<routeId>/latest.json              manifest, no-cache
 //   /<routeId>/<routeId>.v<N>.json      route file, immutable
+//   /<routeId>/track.json               simplified course polyline [[lat,lon],...] (or null)
 import { CHANGES_LIMIT, changesBody } from "../../src/changes.ts";
 import { json, type Env } from "../../src/env.ts";
 import { RESERVED_IDS } from "../../src/imports.ts";
@@ -12,10 +13,30 @@ const notFound = () => new Response("Not found", { status: 404, headers: { "cach
 export const onRequestGet: PagesFunction<Env> = async ({ env, params, next, request }) => {
   const routeId = String(params.routeId);
   const file = String(params.file);
-  const isRouteFile = file === "latest.json" || file === "changes" || /\.v[0-9]+\.json$/.test(file);
+  const isRouteFile = file === "latest.json" || file === "changes" || file === "track.json" || /\.v[0-9]+\.json$/.test(file);
   if (!isRouteFile || RESERVED_IDS.has(routeId)) return next();
   if (!/^[a-z0-9][a-z0-9-]{0,63}$/.test(routeId)) return notFound();
   if (file === "changes") return changes(env, routeId, new URL(request.url).searchParams.get("since"));
+  if (file === "track.json") {
+    const row = await env.DB.prepare(
+      `SELECT r.track FROM routes r
+       WHERE r.id = ? AND EXISTS (SELECT 1 FROM route_versions v WHERE v.route_id = r.id)`,
+    ).bind(routeId).first<{ track: string | null }>();
+    if (!row) return notFound();
+    let track: Array<[number, number]> | null = null;
+    if (row.track) {
+      try {
+        const parsed = JSON.parse(row.track);
+        if (Array.isArray(parsed)) track = parsed as Array<[number, number]>;
+      } catch {
+        track = null;
+      }
+    }
+    return json(
+      { routeId, track },
+      { headers: { "cache-control": "public, max-age=3600", "access-control-allow-origin": "*" } },
+    );
+  }
   if (file === "latest.json") {
     const v = await env.DB.prepare(
       "SELECT version, generated_at, bytes, sha256 FROM route_versions WHERE route_id = ? ORDER BY version DESC LIMIT 1",
