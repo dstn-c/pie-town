@@ -98,10 +98,10 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
 
 /* Site header */
 .pt-header { padding: var(--space-3) var(--space-6); background: var(--paper); border-bottom: 1px solid var(--line); }
-.pt-brand { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); text-decoration: none; font: 600 22px/28px var(--font-display); letter-spacing: -0.01em; }
+.pt-brand { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--ink); text-decoration: none; font: 600 22px/28px var(--font-display); letter-spacing: -0.01em; white-space: nowrap; flex: none; }
 .pt-brand img { width: 32px; height: 32px; }
-.pt-nav { display: flex; gap: var(--space-4); margin-left: auto; font-weight: 600; font-size: 15px; }
-.pt-nav a { color: var(--ink-muted); text-decoration: none; padding: var(--space-1) 0; border-bottom: 2px solid transparent; }
+.pt-nav { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-left: auto; font-weight: 600; font-size: 15px; }
+.pt-nav a { color: var(--ink-muted); text-decoration: none; padding: var(--space-1) 0; border-bottom: 2px solid transparent; white-space: nowrap; }
 .pt-nav a[aria-current] { color: var(--ink); border-bottom-color: var(--crust); }
 .pt-nav a:hover { color: var(--ink); }
 
@@ -115,7 +115,12 @@ body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(
   .pt-stop-name { grid-area: name; white-space: normal; } .pt-stop > .pt-status { grid-area: status; align-self: start; }
   .pt-stop-mile { grid-area: mile; font-size: 13px; } .pt-stop-meta { grid-area: meta; }
 }
-@media (max-width: 760px) { .pt-header { padding: var(--space-3) var(--space-4); } .pt-card { padding: var(--space-4); } }
+@media (max-width: 760px) {
+  .pt-header { padding: var(--space-3) var(--space-4); }
+  .pt-header .pt-header-inner { flex-wrap: wrap; row-gap: var(--space-2); column-gap: var(--space-3); }
+  .pt-nav { width: 100%; margin-left: 0; gap: var(--space-4); font-size: 14px; }
+  .pt-card { padding: var(--space-4); }
+}
 
 /* Under the hero buttons: how to pick the Hammerhead app in the share sheet. */
 .share-hint { margin-top: 12px; max-width: 60ch; }
