@@ -2,12 +2,20 @@
 
 Know which resupply stops will be open when you get there.
 
-Pie Town is a [Hammerhead Karoo](https://www.hammerhead.io/) extension for bikepackers and
-ultra riders on long, self-supported routes such as the Tour Divide. It finds the food, water,
-lodging and bike shops along the route you are navigating, estimates when you will reach each
-one at your current pace, and tells you whether it will be open when you arrive.
+Pie Town helps bikepackers and ultra riders on long, self-supported routes such as the Tour
+Divide find the food, water, lodging and bike shops along their route, estimate when they will
+reach each one at their current pace, and see whether it will be open when they arrive.
 
 Website: https://pietown.bike
+
+## Supported devices
+
+| Device | Integration | What it does |
+|--------|-------------|--------------|
+| **Hammerhead Karoo (2 & 3)** | Native extension ([`karoo/`](karoo/)) | On-device route matching for any navigated route, **Resupply** and **Stops ahead** data fields, map pins with detour lines, and offline **Regions** downloads. |
+| **Garmin Edge (530–1050)** | Connect IQ Data Field ([`garmin/`](garmin/)) | Live pace-based Food & Water `OPEN` / `TIGHT` / `CLOSED` status via automatic GPS-nearby stops (`/garmin/nearby`) or a named route ID (`/garmin/<routeId>`), plus enriched GPX export for *Up Ahead*. |
+| **COROS DURA & Wahoo** (any GPS) | Enriched GPX export (`/gpx/<routeId>` & `/my/`) | Export any shared route or drop a local GPX on `/my/` (matched in-browser, never uploaded) to bake up to 180 resupply stops and compact hours (`5a-11p`) into `<wpt>` waypoints. |
+| **Phone app (iOS & Android)** | Companion app — in development ([`mobile/`](mobile/)) | Offline route viewer, map with town labels, customizable corridor, and Bluetooth approach alerts that mirror resupply banners to COROS DURA, Wahoo, and smartwatches. |
 
 ## What you see on the Karoo
 
@@ -45,7 +53,7 @@ Times are shown in each stop's own time zone.
 - **Offline-first.** Downloaded squares are kept on the Karoo for a week. Once a route's stops
   are found, everything works with no connection. Load your route while you still have signal,
   or download whole states first on the Karoo's **Regions** screen (Pie Town app → Regions).
-- **Riders' fixes.** Riders can sign in with Strava on the website (**/my/**) and suggest
+- **Riders' fixes.** Riders can sign in with email or Strava on the website (**/my/**) and suggest
   fixes to a stop: hours, a note, or "closed". A fix goes live when a second rider sends the
   same fix, the rider is trusted, or a moderator approves it. Every change is attributed to a
   random rider tag, kept in history and can be undone. The Karoo fetches the fixes for its
@@ -60,8 +68,11 @@ Times are shown in each stop's own time zone.
 | Path | What |
 |------|------|
 | `karoo/` | Android/Gradle project for the Karoo. `core/` is pure Kotlin (route matching, ETA, open/closed logic, file parsing) with JVM tests; `app/` is the extension (`dev.pietown`): data fields, screens, map layer. |
-| `server/` | Cloudflare Pages site with Pages Functions and a D1 database: home page, rider pages (`/my/`), moderator admin (`/admin/`, behind Cloudflare Access), route files and change feeds, the stop map. `server/cron/` is the hourly auto-publish Worker. |
+| `garmin/` | Connect IQ Monkey C Data Field for Garmin Edge 530–1050 (`auto` GPS-nearby and named route modes, `build.bat`, sideload instructions in [`garmin/README.md`](garmin/README.md)). |
+| `mobile/` | Expo / React Native companion app for iOS & Android (in development): offline route viewer, map, town labels, customizable corridor, and Bluetooth approaching-stop alerts for COROS/Wahoo mirroring. |
+| `server/` | Cloudflare Pages site with Pages Functions and a D1 database: home page, rider pages (`/my/`, email & Strava sign-in, local GPX export), moderator admin (`/admin/`, behind Cloudflare Access), route/Garmin/GPX feeds (`/garmin/*`, `/gpx/*`), change feeds, and the stop map. `server/cron/` is the hourly auto-publish Worker. |
 | `tools/prep/` | TypeScript (Node 22) prep tool: OSM extracts, matching a GPX to stops, opening hours, route files, map squares. Its matcher is also bundled for the website. |
+| `tools/hours-mcp/` | Standalone MCP server and CLI for website-based POI `opening_hours` enrichment with 1-in-N human phone-verification sampling. |
 | `docs/` | `PLAN.md` (plan, task tracker and decisions log), research notes. |
 
 ## Build the Karoo app

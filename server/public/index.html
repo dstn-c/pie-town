@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Pie Town · Resupply stops that'll be open when you get there</title>
-  <meta name="description" content="Pie Town shows bikepackers which food, water, lodging and bike stops along their route will be open when they arrive, on a Hammerhead Karoo, offline.">
+  <meta name="description" content="Pie Town shows bikepackers which food, water, lodging and bike stops along their route will be open when they arrive — on Hammerhead Karoo, Garmin Edge, COROS DURA, Wahoo, and offline.">
   <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/site.css">
@@ -14,15 +14,15 @@
   <header class="pt-header">
     <div class="pt-header-inner">
       <a class="pt-brand" href="/"><img class="mark-light" src="/img/mark.svg" alt=""><img class="mark-dark" src="/img/mark-on-dark.svg" alt="">Pie Town</a>
-      <nav class="pt-nav" aria-label="Main"><a href="#how">How it works</a><a href="/my/">Fix a stop</a></nav>
+      <nav class="pt-nav" aria-label="Main"><a href="#how">How it works</a><a href="#devices">Devices</a><a href="/my/">Fix a stop</a></nav>
     </div>
   </header>
 
   <main class="pt-page">
     <section class="hero">
-      <p class="pt-eyebrow">For bikepackers on a Hammerhead Karoo</p>
+      <p class="pt-eyebrow">For bikepackers · Karoo, Garmin, COROS &amp; Wahoo</p>
       <h1 class="t-display-xl">Know which stops will be open when you get there.</h1>
-      <p class="t-body-lg dim">Navigate any route on your Karoo and Pie Town shows the food, water, lodging and bike shops along it, with their hours, and which ones will still be open at your pace. No setup per route, and it works offline, out where you need it.</p>
+      <p class="t-body-lg dim">See the food, water, lodging and bike shops along your route, their opening hours, and which ones will still be open at your pace — natively on Hammerhead Karoo and Garmin Edge, or as enriched GPX waypoints for COROS DURA and Wahoo. Built offline-first, out where you need it.</p>
       <div class="hero-actions">
         <a class="pt-btn pt-btn-primary" href="https://github.com/dstn-c/pie-town/releases/latest/download/pie-town.apk">Download for Karoo (.apk)</a>
         <button type="button" id="shareKaroo" class="pt-btn" hidden>Send to Karoo</button>
@@ -56,6 +56,57 @@
         <li><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2"/><circle cx="18" cy="6" r="2"/><path d="M8 18h7a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h7"/></svg><div><h3 class="t-heading-2">Navigate any route</h3><p class="dim">Use the routes you already have: synced from Strava, Ride with GPS or Komoot, or a GPX. Pie Town finds every stop within a kilometer of it, downloading through your phone the first time — or pre-download whole states from <b>Regions</b> before a trip. Your route never leaves the Karoo.</p></div></li>
         <li><svg aria-hidden="true" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg><div><h3 class="t-heading-2">Ride</h3><p class="dim">See the next open food and water, how long until each stop ahead, and pins on the map with the detour to each one. Times come from your pace and the climbing ahead; riders' fixes arrive whenever you have signal.</p></div></li>
       </ol>
+    </section>
+
+    <section id="devices" class="devices">
+      <h2 class="t-heading-1">Supported devices</h2>
+      <div class="device-grid">
+        <article class="pt-card device-card">
+          <div class="device-head">
+            <h3 class="t-heading-2">Hammerhead Karoo (2 &amp; 3)</h3>
+            <span class="pt-tag">Native extension</span>
+          </div>
+          <p>Matches any navigated route on-device with Resupply &amp; Stops Ahead fields, map pins with detour lines, and offline Regions downloads.</p>
+          <div class="device-links">
+            <a href="https://github.com/dstn-c/pie-town/releases/latest/download/pie-town.apk">Download .apk</a>
+            <a href="https://github.com/dstn-c/pie-town/releases" target="_blank" rel="noopener">GitHub Releases</a>
+          </div>
+        </article>
+
+        <article class="pt-card device-card">
+          <div class="device-head">
+            <h3 class="t-heading-2">Garmin Edge (530–1050)</h3>
+            <span class="pt-tag">Connect IQ Data Field</span>
+          </div>
+          <p>Shows live pace-based Food &amp; Water <b>OPEN</b> / <b>TIGHT</b> / <b>CLOSED</b> status automatically via GPS nearby stops (or a named route ID), plus enriched GPX export for <em>Up Ahead</em>.</p>
+          <div class="device-links">
+            <a href="https://github.com/dstn-c/pie-town/tree/main/garmin" target="_blank" rel="noopener">Build &amp; sideload guide</a>
+            <a href="/my/">Export GPX</a>
+          </div>
+        </article>
+
+        <article class="pt-card device-card">
+          <div class="device-head">
+            <h3 class="t-heading-2">COROS DURA &amp; Wahoo</h3>
+            <span class="pt-tag">Enriched GPX export</span>
+          </div>
+          <p>Export any shared route or drop your own local GPX on <a href="/my/">/my/</a> (never uploaded) to bake up to 180 resupply stops and compact hours (<code>5a-11p</code>) into <code>&lt;wpt&gt;</code> waypoints for COROS DURA, Wahoo, or any GPS unit.</p>
+          <div class="device-links">
+            <a href="/my/">Export enriched GPX</a>
+          </div>
+        </article>
+
+        <article class="pt-card device-card">
+          <div class="device-head">
+            <h3 class="t-heading-2">Phone app (iOS &amp; Android)</h3>
+            <span class="pt-tag">In development</span>
+          </div>
+          <p>Offline route viewer, map, town labels, customizable corridor, and Bluetooth approach alerts that mirror resupply banners straight onto COROS DURA, Wahoo, and smartwatches.</p>
+          <div class="device-links">
+            <a href="https://github.com/dstn-c/pie-town/tree/main/mobile" target="_blank" rel="noopener">View on GitHub</a>
+          </div>
+        </article>
+      </div>
     </section>
 
     <section class="trust pt-card">

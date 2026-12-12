@@ -10,5 +10,13 @@
 .steps li { display: grid; grid-template-columns: 40px 1fr; gap: var(--space-4); align-items: start; }
 .steps li > svg { width: 40px; height: 40px; padding: 8px; background: var(--crust-soft); color: var(--crust); border-radius: var(--radius-md); }
 .steps h3 { margin: 0 0 var(--space-1); }
+.devices { margin-top: var(--space-12); }
+.device-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-4); margin-top: var(--space-6); }
+.device-card { display: flex; flex-direction: column; gap: var(--space-3); }
+.device-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-2); }
+.device-head h3 { margin: 0; }
+.device-head .pt-tag { flex: none; white-space: nowrap; }
+.device-card p { margin: 0; flex: 1; font-size: 15px; line-height: 22px; color: var(--ink-muted); }
+.device-links { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); padding-top: var(--space-3); border-top: 1px solid var(--line); font-size: 14px; line-height: 20px; font-weight: 600; }
 .trust { margin-top: var(--space-12); }
-@media (max-width: 760px) { .hero { padding-top: var(--space-8); } .hero h1 { font-size: 40px; line-height: 44px; } }
+@media (max-width: 760px) { .hero { padding-top: var(--space-8); } .hero h1 { font-size: 40px; line-height: 44px; } .device-grid { grid-template-columns: 1fr; } }
