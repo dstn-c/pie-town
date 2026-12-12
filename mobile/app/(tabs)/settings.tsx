@@ -1,8 +1,13 @@
 import React, { useEffect, useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
+import { formatApproachAlert, getApproachDistanceOptions } from "../../src/core/approach.ts";
 import { useRide } from "../../src/state/RideContext.tsx";
 import { clearTileCache, getTileCacheStats } from "../../src/sync/cache.ts";
-import { requestAlertPermissions, sendStopUpdateNotification } from "../../src/sync/notifications.ts";
+import {
+  requestAlertPermissions,
+  sendApproachNotification,
+  sendStopUpdateNotification,
+} from "../../src/sync/notifications.ts";
 import { CARD_SHADOW, FONTS, RADIUS, SPACE } from "../../src/theme/tokens.ts";
 
 function OptionGroup<T extends string | number>({
@@ -59,6 +64,7 @@ export default function SettingsScreen() {
     totalBytes: 0,
   });
   const [togglingAlerts, setTogglingAlerts] = useState(false);
+  const [selectingApproach, setSelectingApproach] = useState(false);
   const [corridorStatus, setCorridorStatus] = useState<string | null>(null);
 
   const handleSelectCorridor = async (corridorM: number) => {
@@ -78,6 +84,53 @@ export default function SettingsScreen() {
       }
     } else {
       setCorridorStatus(null);
+    }
+  };
+
+  const handleSelectApproachAlert = async (approachAlertM: number) => {
+    if (selectingApproach) return;
+    if (approachAlertM <= 0) {
+      await updateSettings({ approachAlertM: 0 });
+      return;
+    }
+    setSelectingApproach(true);
+    try {
+      const granted = await requestAlertPermissions();
+      if (!granted) {
+        Alert.alert(
+          "Notifications disabled",
+          "Allow notifications in system settings to receive approaching stop alerts on your phone and bike computer.",
+        );
+        return;
+      }
+      await updateSettings({ approachAlertM });
+    } finally {
+      setSelectingApproach(false);
+    }
+  };
+
+  const handleTestApproachAlert = async () => {
+    const granted = await requestAlertPermissions();
+    if (!granted) {
+      Alert.alert(
+        "Notifications disabled",
+        "Allow notifications in system settings to test approaching stop alerts.",
+      );
+      return;
+    }
+    const sample = aheadLines[0] ? formatApproachAlert(aheadLines[0], settings.imperial) : null;
+    const title = sample ? sample.title : "Casey's (Eureka, KS)";
+    const body = sample
+      ? sample.body
+      : settings.imperial
+        ? "4.8 mi · OPEN till 23:00 (ETA 18:45)"
+        : "7.7 km · OPEN till 23:00 (ETA 18:45)";
+    const sent = await sendApproachNotification("test", title, body);
+    if (!sent) {
+      Alert.alert(
+        "Could not send notification",
+        "Local notifications aren't available in this runtime. Try on iOS/Android Expo Go or a development build.",
+      );
     }
   };
 
@@ -244,6 +297,50 @@ export default function SettingsScreen() {
           { label: "Night", value: "dark" },
         ]}
       />
+
+      <View style={[styles.card, CARD_SHADOW, { backgroundColor: colors.surface, borderColor: colors.line }]}>
+        <Text style={[styles.label, { color: colors.ink }]}>Approaching stop alerts</Text>
+        <Text style={[styles.sub, { color: colors.inkMuted }]}>
+          Fires a compact phone alert as you approach food or water — mirrors to COROS DURA, Wahoo, or smartwatches over Bluetooth, offline.
+        </Text>
+        <View style={styles.chipRow}>
+          {getApproachDistanceOptions(settings.imperial).map((opt) => {
+            const selected = opt.value === settings.approachAlertM;
+            return (
+              <Pressable
+                key={String(opt.value)}
+                disabled={selectingApproach}
+                onPress={() => void handleSelectApproachAlert(opt.value)}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: selected ? colors.crustSoft : colors.sunken,
+                    borderColor: selected ? colors.crust : colors.line,
+                  },
+                ]}
+              >
+                <Text
+                  style={{
+                    fontFamily: FONTS.sansSemi,
+                    color: selected ? colors.crust : colors.ink,
+                    fontSize: 13,
+                  }}
+                >
+                  {opt.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <Pressable
+          style={[styles.testBtn, { borderColor: colors.control, backgroundColor: colors.sunken }]}
+          onPress={() => void handleTestApproachAlert()}
+        >
+          <Text style={{ fontFamily: FONTS.sansSemi, color: colors.ink, fontSize: 13 }}>
+            Send test approach alert
+          </Text>
+        </Pressable>
+      </View>
 
       <View style={[styles.card, CARD_SHADOW, { backgroundColor: colors.surface, borderColor: colors.line }]}>
         <View style={styles.switchRow}>

@@ -34,6 +34,7 @@ export interface AppSettings {
   defaultSpeedMps: number;
   gpsMode: "manual" | "active" | "saver";
   alertsEnabled: boolean;
+  approachAlertM: number;
   themePreference: "auto" | ThemeMode;
   plannedStops: PlannedStop[];
 }
@@ -45,6 +46,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultSpeedMps: 4.0,
   gpsMode: "manual",
   alertsEnabled: false,
+  approachAlertM: 0,
   themePreference: "auto",
   plannedStops: [],
 };

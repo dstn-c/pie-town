@@ -1,6 +1,7 @@
 import * as Location from "expo-location";
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { AppState, useColorScheme } from "react-native";
+import { selectApproachAlerts } from "../core/approach.ts";
 import { ElevationProfile, EtaEngine } from "../core/eta.ts";
 import { CompositeHoursEvaluator, IntervalHoursEvaluator, OsmHoursEvaluator } from "../core/hours.ts";
 import { ResupplyPlanner, ResupplySummary } from "../core/planner.ts";
@@ -42,6 +43,7 @@ import {
   rematchRouteCorridor,
   type LoadProgress,
 } from "../sync/loader.ts";
+import { sendApproachNotification } from "../sync/notifications.ts";
 import { resolveRoutePlaces } from "../sync/places.ts";
 import { PALETTE, type ThemeColors, type ThemeMode } from "../theme/tokens.ts";
 
@@ -104,6 +106,7 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
   const lastDiskFlushMsRef = useRef(0);
   const activeRouteIdRef = useRef<string | null>(null);
   const activeRouteRef = useRef<StoredRoutePayload | null>(null);
+  const notifiedApproachRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     activeRouteIdRef.current = activeRoute?.meta.id ?? null;
@@ -494,6 +497,37 @@ export function RideProvider({ children }: { children: React.ReactNode }) {
     const ahead = ResupplySummary.ahead(statuses, currentRouteM, effectiveNowMs, settings.imperial, 60);
     return { foodSummary: food, waterSummary: water, aheadLines: ahead };
   }, [activeRoute, planner, effectiveNowMs, currentRouteM, pace, routeModel.profile, settings.plannedStops, settings.imperial]);
+
+  // Reset notified approaching stops when switching routes or changing the approach threshold.
+  useEffect(() => {
+    notifiedApproachRef.current.clear();
+  }, [activeRouteId, settings.approachAlertM]);
+
+  // Fire compact offline alerts when approaching stops along the route (never during Planner Mode).
+  useEffect(() => {
+    if (settings.approachAlertM <= 0 || plannerNowMs !== null) return;
+    if (!activeRouteId || (!gpsStatus.active && currentRouteM <= 0)) return;
+    if (aheadLines.length === 0) return;
+
+    const alerts = selectApproachAlerts(
+      aheadLines,
+      currentRouteM,
+      settings.approachAlertM,
+      notifiedApproachRef.current,
+      settings.imperial,
+    );
+    for (const alert of alerts) {
+      void sendApproachNotification(alert.poiId, alert.title, alert.body);
+    }
+  }, [
+    activeRouteId,
+    currentRouteM,
+    settings.approachAlertM,
+    aheadLines,
+    settings.imperial,
+    plannerNowMs,
+    gpsStatus.active,
+  ]);
 
   const theme: ThemeMode =
     settings.themePreference === "auto"
