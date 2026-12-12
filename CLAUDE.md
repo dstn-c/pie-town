@@ -49,7 +49,8 @@ Cloudflare Pages site where riders fix stops. Karoo is ~1% of Tour Divide riders
 
 **Server (`server/`, Pages Functions + D1):** public `/catalog`, `/fixes?cells=…`, route files;
 riders `/my/` (Strava sign-in, suggestions), moderators `/admin/` + `/api` (Cloudflare Access);
-`/internal/autopublish` via the cron Worker. Stop map served from R2 `pie-town-tiles` under `v2/`
+`/internal/autopublish` via the cron Worker. The site nav is defined once in `scripts/nav.mjs`;
+edit it there and run `node scripts/nav.mjs`, not each page. Stop map served from R2 `pie-town-tiles` under `v2/`
 (staged locally in `server/.tiles/v2/`, not in git; built by `tools/prep` `npm run tiles`, uploaded
 by `tiles-upload.bat`). Tile metadata scripts run by `tiles-upload.bat`: `scripts/squares-list.mjs`
 (squares.txt + split squares over 80 KB into `parts/`, because Karoo downloads are capped at 100 KB),
