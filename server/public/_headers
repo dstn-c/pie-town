@@ -23,6 +23,8 @@
   ! Access-Control-Allow-Origin
 /about/*
   ! Access-Control-Allow-Origin
+/race/*
+  ! Access-Control-Allow-Origin
 
 /tiles/*
   Cache-Control: public, max-age=3600
