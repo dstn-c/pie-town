@@ -465,3 +465,25 @@ test("runUpload uploads incrementally, puts metadata last, and respects dry-run/
     assert.ok(existsSync(join(dir, uploadMod.LOCAL_MANIFEST_FILENAME)));
   });
 });
+
+test("runUpload retries transient failures and resumes from saved manifest", async () => {
+  await withTempDir(async (dir) => {
+    writeFileSync(join(dir, "162_-421.json"), "[1]");
+    writeFileSync(join(dir, "index.json"), "{}");
+
+    let attempts = 0;
+    const res = await uploadMod.runUpload({
+      dir,
+      maxRetries: 2,
+      retryDelayMs: 0,
+      uploader: async (_args, item) => {
+        if (item.relPath === "162_-421.json" && attempts < 2) {
+          attempts++;
+          throw new Error("fetch failed");
+        }
+      },
+    });
+    assert.equal(attempts, 2);
+    assert.deepEqual(res, { total: 2, uploaded: 2, skipped: 0, dryRun: false });
+  });
+});

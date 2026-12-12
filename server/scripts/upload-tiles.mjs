@@ -15,7 +15,10 @@ export const KEY_PREFIX = "v2/";
 export const CACHE_CONTROL = "public, max-age=3600";
 export const MANIFEST_FILENAME = ".r2-uploaded.json";
 export const LOCAL_MANIFEST_FILENAME = ".r2-uploaded-local.json";
-export const DEFAULT_CONCURRENCY = 6;
+export const DEFAULT_CONCURRENCY = 8;
+export const DEFAULT_MAX_RETRIES = 4;
+export const DEFAULT_RETRY_DELAY_MS = 1000;
+const CHECKPOINT_EVERY = 25;
 
 export const METADATA_FILES = ["index.json", "squares.txt", "regions.json"];
 const METADATA_ORDER = new Map(METADATA_FILES.map((name, i) => [name, i]));
@@ -196,6 +199,102 @@ function quoteWinArg(arg) {
   return /[\s;&|<>^()"]/.test(arg) ? `"${arg.replace(/"/g, '\\"')}"` : arg;
 }
 
+function sleep(ms) {
+  return new Promise((resolvePromise) => setTimeout(resolvePromise, ms));
+}
+
+function encodeR2Key(key) {
+  return key.split("/").map(encodeURIComponent).join("/");
+}
+
+/** Reads Wrangler's existing OAuth token (or CLOUDFLARE_API_TOKEN) without logging it. */
+function readCloudflareToken() {
+  if (process.env.CLOUDFLARE_API_TOKEN?.trim()) {
+    return process.env.CLOUDFLARE_API_TOKEN.trim();
+  }
+  const candidates = [];
+  if (process.env.XDG_CONFIG_HOME) {
+    candidates.push(join(process.env.XDG_CONFIG_HOME, ".wrangler", "config", "default.toml"));
+  }
+  if (process.env.APPDATA) {
+    candidates.push(join(process.env.APPDATA, "xdg.config", ".wrangler", "config", "default.toml"));
+  }
+  if (process.env.HOME) {
+    candidates.push(join(process.env.HOME, ".config", ".wrangler", "config", "default.toml"));
+    candidates.push(join(process.env.HOME, "Library", "Preferences", ".wrangler", "config", "default.toml"));
+  }
+  for (const cfgPath of candidates) {
+    if (!existsSync(cfgPath)) continue;
+    try {
+      const text = readFileSync(cfgPath, "utf8");
+      const m = /^\s*oauth_token\s*=\s*"([^"]+)"/m.exec(text);
+      if (m?.[1]) return m[1];
+    } catch {
+      // Ignore unreadable config; caller falls back to wrangler CLI.
+    }
+  }
+  return null;
+}
+
+/** Builds a fast persistent-process R2 HTTP uploader using existing Cloudflare auth, or null to use wrangler CLI. */
+async function createDirectR2Uploader(bucket) {
+  const token = readCloudflareToken();
+  if (!token) return null;
+
+  let accountId = process.env.CLOUDFLARE_ACCOUNT_ID?.trim() || "";
+  if (!accountId) {
+    try {
+      const res = await fetch("https://api.cloudflare.com/client/v4/accounts?per_page=5", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!res.ok) return null;
+      const body = await res.json();
+      const accounts = Array.isArray(body?.result) ? body.result : [];
+      if (accounts.length !== 1 || typeof accounts[0]?.id !== "string") return null;
+      accountId = accounts[0].id;
+    } catch {
+      return null;
+    }
+  }
+
+  return async function putDirect(_args, item) {
+    const url = `https://api.cloudflare.com/client/v4/accounts/${encodeURIComponent(accountId)}/r2/buckets/${encodeURIComponent(bucket)}/objects/${encodeR2Key(item.key)}`;
+    const body = readFileSync(item.fullPath);
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": item.contentType,
+        "Cache-Control": CACHE_CONTROL,
+      },
+      body,
+    });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      const err = new Error(`R2 API HTTP ${res.status}: ${detail.slice(0, 200).trim()}`);
+      err.status = res.status;
+      throw err;
+    }
+  };
+}
+
+export async function withRetries(fn, { maxRetries = DEFAULT_MAX_RETRIES, baseDelayMs = DEFAULT_RETRY_DELAY_MS } = {}) {
+  let attempt = 0;
+  for (;;) {
+    try {
+      return await fn(attempt);
+    } catch (err) {
+      attempt++;
+      const status = typeof err?.status === "number" ? err.status : null;
+      const nonRetryable = status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
+      if (nonRetryable || attempt > maxRetries) throw err;
+      if (baseDelayMs > 0) {
+        await sleep(baseDelayMs * Math.pow(2, attempt - 1));
+      }
+    }
+  }
+}
+
 function putR2Object(args) {
   return new Promise((resolvePromise, reject) => {
     let child;
@@ -256,7 +355,35 @@ export async function runUpload(options = {}) {
   const all = Boolean(options.all);
   const local = Boolean(options.local);
   const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
-  const uploader = options.uploader ?? putR2Object;
+  const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
+  const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
+  let uploader = options.uploader ?? null;
+  let modeLabel = local ? "local" : "wrangler";
+  if (!uploader && !dryRun) {
+    if (!local) {
+      const direct = await createDirectR2Uploader(bucket);
+      if (direct) {
+        // Wrap direct uploader so an expired OAuth token (401) refreshes via wrangler CLI seamlessly.
+        let fellBackToWrangler = false;
+        uploader = async (args, item) => {
+          if (fellBackToWrangler) return putR2Object(args);
+          try {
+            return await direct(args, item);
+          } catch (err) {
+            if (err?.status === 401 || err?.status === 403) {
+              fellBackToWrangler = true;
+              return putR2Object(args);
+            }
+            throw err;
+          }
+        };
+        modeLabel = "direct R2 API";
+      }
+    }
+    if (!uploader) {
+      uploader = putR2Object;
+    }
+  }
 
   if (!Number.isInteger(concurrency) || concurrency < 1) {
     throw new Error(`Invalid --concurrency: ${concurrency} (expected positive integer)`);
@@ -308,16 +435,19 @@ export async function runUpload(options = {}) {
       cacheControl: CACHE_CONTROL,
       local,
     });
-    await uploader(args, item);
+    await withRetries(() => uploader(args, item), { maxRetries, baseDelayMs: retryDelayMs });
     nextHashes[item.relPath] = item.sha256;
     uploadedCount++;
+    if (uploadedCount % CHECKPOINT_EVERY === 0) {
+      saveManifest(manifestPath, bucket, nextHashes);
+    }
     if (uploadedCount === totalToUpload || uploadedCount % 25 === 0 || METADATA_ORDER.has(item.relPath)) {
       console.log(`upload-tiles: [${uploadedCount}/${totalToUpload}] ${item.key}`);
     }
   }
 
   console.log(
-    `upload-tiles: uploading ${totalToUpload} of ${files.length} files to ${bucket}/${KEY_PREFIX} (${skipped.length} unchanged, concurrency ${concurrency}${local ? ", local" : ""})`,
+    `upload-tiles: uploading ${totalToUpload} of ${files.length} files to ${bucket}/${KEY_PREFIX} (${skipped.length} unchanged, concurrency ${concurrency}, ${modeLabel})`,
   );
   try {
     if (dataFiles.length > 0) {
