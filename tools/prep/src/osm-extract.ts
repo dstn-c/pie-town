@@ -214,7 +214,7 @@ async function fetchOk(url: string): Promise<Response> {
   return res;
 }
 
-/** Downloads <region>-latest.osm.pbf unless a fresh copy is cached; verifies Geofabrik's .md5. */
+/** Downloads <region>-latest.osm.pbf unless a fresh copy is cached; verifies Geofabrik's .md5 with retries. */
 export async function downloadRegion(region: string, dir: string, maxAgeDays: number): Promise<string> {
   if (!/^[a-z0-9-]+(\/[a-z0-9-]+)*$/.test(region)) throw new Error(`--region ${region}: expected a path like us/montana`);
   const name = `${region.replace(/\//g, "_")}-latest.osm.pbf`;
@@ -228,34 +228,46 @@ export async function downloadRegion(region: string, dir: string, maxAgeDays: nu
   } catch {}
   await mkdir(dir, { recursive: true });
   const url = `${GEOFABRIK_BASE}/${region}-latest.osm.pbf`;
-  const expected = (await (await fetchOk(`${url}.md5`)).text()).trim().split(/\s+/)[0];
-  console.error(`${region}: downloading ${url}`);
-  const res = await fetchOk(url);
-  const totalBytes = Number(res.headers.get("content-length") ?? 0);
-  const tmp = `${path}.part`;
-  let downloaded = 0;
-  let nextLogAt = 25 * 1024 * 1024;
-  const startedAt = Date.now();
-  const bodyStream = Readable.fromWeb(res.body as never);
-  bodyStream.on("data", (chunk: Buffer) => {
-    downloaded += chunk.length;
-    if (downloaded >= nextLogAt) {
-      const mb = (downloaded / 1e6).toFixed(0);
-      const totalStr = totalBytes > 0 ? `/${(totalBytes / 1e6).toFixed(0)} MB` : " MB";
-      const rate = (downloaded / 1e6 / Math.max(0.1, (Date.now() - startedAt) / 1000)).toFixed(1);
-      console.error(`${region}: ${mb}${totalStr} (${rate} MB/s)`);
-      nextLogAt += 25 * 1024 * 1024;
+  const maxAttempts = 4;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const tmp = `${path}.part`;
+    try {
+      const expected = (await (await fetchOk(`${url}.md5`)).text()).trim().split(/\s+/)[0];
+      console.error(`${region}: downloading ${url}${attempt > 1 ? ` (attempt ${attempt}/${maxAttempts})` : ""}`);
+      const res = await fetchOk(url);
+      const totalBytes = Number(res.headers.get("content-length") ?? 0);
+      let downloaded = 0;
+      let nextLogAt = 25 * 1024 * 1024;
+      const startedAt = Date.now();
+      const bodyStream = Readable.fromWeb(res.body as never);
+      bodyStream.on("data", (chunk: Buffer) => {
+        downloaded += chunk.length;
+        if (downloaded >= nextLogAt) {
+          const mb = (downloaded / 1e6).toFixed(0);
+          const totalStr = totalBytes > 0 ? `/${(totalBytes / 1e6).toFixed(0)} MB` : " MB";
+          const rate = (downloaded / 1e6 / Math.max(0.1, (Date.now() - startedAt) / 1000)).toFixed(1);
+          console.error(`${region}: ${mb}${totalStr} (${rate} MB/s)`);
+          nextLogAt += 25 * 1024 * 1024;
+        }
+      });
+      await pipeline(bodyStream, createWriteStream(tmp));
+      const actual = await md5File(tmp);
+      if (actual !== expected) {
+        await rm(tmp, { force: true });
+        throw new Error(`${region}: md5 mismatch (expected ${expected}, got ${actual})`);
+      }
+      await rename(tmp, path);
+      console.error(`${region}: ${((await stat(path)).size / 1e6).toFixed(0)} MB, md5 ok`);
+      return path;
+    } catch (err) {
+      await rm(tmp, { force: true });
+      if (attempt >= maxAttempts) throw err;
+      const waitSec = attempt * 5;
+      console.error(`${region}: download error (${(err as Error).message}), retrying in ${waitSec}s...`);
+      await new Promise((r) => setTimeout(r, waitSec * 1000));
     }
-  });
-  await pipeline(bodyStream, createWriteStream(tmp));
-  const actual = await md5File(tmp);
-  if (actual !== expected) {
-    await rm(tmp, { force: true });
-    throw new Error(`${region}: md5 mismatch (expected ${expected}, got ${actual}); try again`);
   }
-  await rename(tmp, path);
-  console.error(`${region}: ${((await stat(path)).size / 1e6).toFixed(0)} MB, md5 ok`);
-  return path;
+  throw new Error(`${region}: download failed after ${maxAttempts} attempts`);
 }
 
 /** tags-filter + export one .osm.pbf to <outDir>/<stem>.geojsonseq. */
@@ -306,6 +318,16 @@ async function main(): Promise<void> {
 
   const outputs: string[] = [];
   for (const region of regions) {
+    const stem = region.replace(/\//g, "_");
+    const existingGeo = join(values["out-dir"], `${stem}.geojsonseq`);
+    try {
+      const s = await stat(existingGeo);
+      if (s.size > 0 && Date.now() - s.mtimeMs < maxAge * 86_400_000) {
+        console.error(`${region}: using existing ${existingGeo}`);
+        outputs.push(existingGeo);
+        continue;
+      }
+    } catch {}
     const pbf = await downloadRegion(region, values["download-dir"], maxAge);
     outputs.push(await extractPois(pbf, values["out-dir"], values.osmium));
     if (values["delete-pbf"]) await rm(pbf, { force: true });
