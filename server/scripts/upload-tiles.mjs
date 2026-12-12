@@ -4,7 +4,7 @@
 // only upload new or changed files. Uploads square/part/hours data files first, and uploads
 // index.json, squares.txt, and regions.json LAST so clients never observe a broken index.
 import { spawn } from "node:child_process";
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -16,6 +16,7 @@ export const CACHE_CONTROL = "public, max-age=3600";
 export const MANIFEST_FILENAME = ".r2-uploaded.json";
 export const LOCAL_MANIFEST_FILENAME = ".r2-uploaded-local.json";
 export const DEFAULT_CONCURRENCY = 4;
+export const DEFAULT_S3_CONCURRENCY = 16;
 export const DEFAULT_MAX_RETRIES = 6;
 export const DEFAULT_RETRY_DELAY_MS = 1000;
 const CHECKPOINT_EVERY = 25;
@@ -211,6 +212,126 @@ function encodeR2Key(key) {
   return key.split("/").map(encodeURIComponent).join("/");
 }
 
+function hmacSha256(key, data) {
+  return createHmac("sha256", key).update(data).digest();
+}
+
+/** Reads KEY=VALUE entries from a local .dev.vars file (never logs secrets). */
+function readDevVars(filePath) {
+  const vars = {};
+  if (!existsSync(filePath)) return vars;
+  try {
+    for (const rawLine of readFileSync(filePath, "utf8").split(/\r?\n/)) {
+      const line = rawLine.trim();
+      if (!line || line.startsWith("#")) continue;
+      const eq = line.indexOf("=");
+      if (eq <= 0) continue;
+      const k = line.slice(0, eq).trim();
+      let v = line.slice(eq + 1).trim();
+      if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+        v = v.slice(1, -1);
+      }
+      if (k && v) vars[k] = v;
+    }
+  } catch {
+    // Ignore unreadable .dev.vars.
+  }
+  return vars;
+}
+
+/**
+ * Signs a Cloudflare R2 S3-compatible PUT request using AWS Signature Version 4 (zero dependencies).
+ * Returns `{ url, headers }` ready for `fetch(url, { method: "PUT", headers, body })`.
+ */
+export function signR2S3Put({
+  accountId,
+  accessKeyId,
+  secretAccessKey,
+  bucket,
+  key,
+  payloadHash,
+  contentType,
+  cacheControl = CACHE_CONTROL,
+  now = new Date(),
+}) {
+  const host = `${accountId}.r2.cloudflarestorage.com`;
+  const canonicalUri = `/${encodeURIComponent(bucket)}/${encodeR2Key(key)}`;
+  const amzDate = now.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+  const dateStamp = amzDate.slice(0, 8);
+  const region = "auto";
+  const service = "s3";
+  const credentialScope = `${dateStamp}/${region}/${service}/aws4_request`;
+
+  const signedHeaders = "cache-control;content-type;host;x-amz-content-sha256;x-amz-date";
+  const canonicalHeaders =
+    `cache-control:${cacheControl}\n` +
+    `content-type:${contentType}\n` +
+    `host:${host}\n` +
+    `x-amz-content-sha256:${payloadHash}\n` +
+    `x-amz-date:${amzDate}\n`;
+
+  const canonicalRequest = `PUT\n${canonicalUri}\n\n${canonicalHeaders}\n${signedHeaders}\n${payloadHash}`;
+  const stringToSign = `AWS4-HMAC-SHA256\n${amzDate}\n${credentialScope}\n${sha256Buffer(canonicalRequest)}`;
+
+  const kDate = hmacSha256(`AWS4${secretAccessKey}`, dateStamp);
+  const kRegion = hmacSha256(kDate, region);
+  const kService = hmacSha256(kRegion, service);
+  const kSigning = hmacSha256(kService, "aws4_request");
+  const signature = createHmac("sha256", kSigning).update(stringToSign).digest("hex");
+
+  return {
+    url: `https://${host}${canonicalUri}`,
+    headers: {
+      "Cache-Control": cacheControl,
+      "Content-Type": contentType,
+      "x-amz-content-sha256": payloadHash,
+      "x-amz-date": amzDate,
+      Authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${credentialScope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
+    },
+  };
+}
+
+/** Builds a high-throughput R2 S3 API uploader when R2_ACCESS_KEY_ID + R2_SECRET_ACCESS_KEY are set. */
+function createS3R2Uploader(bucket) {
+  const devVars = readDevVars(resolve(SERVER_DIR, ".dev.vars"));
+  const accessKeyId = (process.env.R2_ACCESS_KEY_ID || devVars.R2_ACCESS_KEY_ID || "").trim();
+  const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || devVars.R2_SECRET_ACCESS_KEY || "").trim();
+  const accountId = (
+    process.env.R2_ACCOUNT_ID ||
+    process.env.CLOUDFLARE_ACCOUNT_ID ||
+    devVars.R2_ACCOUNT_ID ||
+    devVars.CLOUDFLARE_ACCOUNT_ID ||
+    ""
+  ).trim();
+  if (!accessKeyId || !secretAccessKey || !accountId) return null;
+
+  return async function putS3(_args, item) {
+    const body = readFileSync(item.fullPath);
+    const { url, headers } = signR2S3Put({
+      accountId,
+      accessKeyId,
+      secretAccessKey,
+      bucket,
+      key: item.key,
+      payloadHash: item.sha256,
+      contentType: item.contentType,
+      cacheControl: CACHE_CONTROL,
+    });
+    const res = await fetch(url, { method: "PUT", headers, body });
+    if (!res.ok) {
+      const detail = await res.text().catch(() => "");
+      const err = new Error(`R2 S3 HTTP ${res.status}: ${detail.slice(0, 200).trim()}`);
+      err.status = res.status;
+      const retryAfter = res.headers.get("retry-after");
+      if (retryAfter) {
+        const secs = Number(retryAfter);
+        if (Number.isFinite(secs) && secs > 0) err.retryAfterMs = secs * 1000;
+      }
+      throw err;
+    }
+  };
+}
+
 /** Reads Wrangler's existing OAuth token (or CLOUDFLARE_API_TOKEN) without logging it. */
 function readCloudflareToken() {
   if (process.env.CLOUDFLARE_API_TOKEN?.trim()) {
@@ -371,13 +492,21 @@ export async function runUpload(options = {}) {
   const dryRun = Boolean(options.dryRun);
   const all = Boolean(options.all);
   const local = Boolean(options.local);
-  const concurrency = options.concurrency ?? DEFAULT_CONCURRENCY;
+  let concurrency = options.concurrency;
   const maxRetries = options.maxRetries ?? DEFAULT_MAX_RETRIES;
   const retryDelayMs = options.retryDelayMs ?? DEFAULT_RETRY_DELAY_MS;
   let uploader = options.uploader ?? null;
   let modeLabel = local ? "local" : "wrangler";
   if (!uploader && !dryRun) {
     if (!local) {
+      const s3 = createS3R2Uploader(bucket);
+      if (s3) {
+        uploader = s3;
+        modeLabel = "R2 S3 API";
+        concurrency ??= DEFAULT_S3_CONCURRENCY;
+      }
+    }
+    if (!uploader && !local) {
       const direct = await createDirectR2Uploader(bucket);
       if (direct) {
         // Wrap direct uploader so an expired OAuth token (401) refreshes via wrangler CLI seamlessly.
@@ -401,6 +530,7 @@ export async function runUpload(options = {}) {
       uploader = putR2Object;
     }
   }
+  concurrency ??= DEFAULT_CONCURRENCY;
 
   if (!Number.isInteger(concurrency) || concurrency < 1) {
     throw new Error(`Invalid --concurrency: ${concurrency} (expected positive integer)`);
@@ -511,7 +641,7 @@ async function main() {
       dir: { type: "string", default: DEFAULT_TILES_DIR },
       "dry-run": { type: "boolean", default: false },
       all: { type: "boolean", default: false },
-      concurrency: { type: "string", default: String(DEFAULT_CONCURRENCY) },
+      concurrency: { type: "string" },
       local: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -522,7 +652,7 @@ async function main() {
     return;
   }
 
-  const concurrency = Number(values.concurrency);
+  const concurrency = values.concurrency !== undefined ? Number(values.concurrency) : undefined;
   await runUpload({
     bucket: values.bucket,
     dir: values.dir,

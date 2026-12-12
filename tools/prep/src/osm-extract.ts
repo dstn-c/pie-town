@@ -287,6 +287,7 @@ async function main(): Promise<void> {
       "download-dir": { type: "string", default: join(".cache", "geofabrik") },
       "out-dir": { type: "string", default: join(".cache", "osm") },
       "max-age": { type: "string", default: "7" },
+      "delete-pbf": { type: "boolean", default: false },
       osmium: { type: "string", default: "osmium" },
       help: { type: "boolean", short: "h", default: false },
     },
@@ -307,6 +308,7 @@ async function main(): Promise<void> {
   for (const region of regions) {
     const pbf = await downloadRegion(region, values["download-dir"], maxAge);
     outputs.push(await extractPois(pbf, values["out-dir"], values.osmium));
+    if (values["delete-pbf"]) await rm(pbf, { force: true });
   }
   for (const pbf of values.pbf) outputs.push(await extractPois(pbf, values["out-dir"], values.osmium));
 

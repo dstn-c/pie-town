@@ -60,6 +60,17 @@ interface UploadTilesModule {
     cacheControl?: string;
     local?: boolean;
   }) => string[];
+  signR2S3Put: (opts: {
+    accountId: string;
+    accessKeyId: string;
+    secretAccessKey: string;
+    bucket: string;
+    key: string;
+    payloadHash: string;
+    contentType: string;
+    cacheControl?: string;
+    now?: Date;
+  }) => { url: string; headers: Record<string, string> };
   runUpload: (opts: {
     bucket?: string;
     dir: string;
@@ -466,6 +477,26 @@ test("runUpload uploads incrementally, puts metadata last, and respects dry-run/
     assert.ok(localArgs.every((a) => !a.includes("--remote")));
     assert.ok(existsSync(join(dir, uploadMod.LOCAL_MANIFEST_FILENAME)));
   });
+});
+
+test("signR2S3Put generates deterministic AWS4-HMAC-SHA256 signature for R2 S3 endpoint", () => {
+  const signed = uploadMod.signR2S3Put({
+    accountId: "abc123def456",
+    accessKeyId: "AKIA_TEST_KEY",
+    secretAccessKey: "SECRET_TEST_KEY",
+    bucket: "pie-town-tiles",
+    key: "v2/parts/162_-421.1.json",
+    payloadHash: uploadMod.sha256Buffer("[]"),
+    contentType: "application/json; charset=utf-8",
+    now: new Date("2026-12-12T00:00:00.000Z"),
+  });
+  assert.equal(signed.url, "https://abc123def456.r2.cloudflarestorage.com/pie-town-tiles/v2/parts/162_-421.1.json");
+  assert.equal(signed.headers["x-amz-date"], "20261212T000000Z");
+  assert.equal(signed.headers["x-amz-content-sha256"], uploadMod.sha256Buffer("[]"));
+  assert.match(
+    signed.headers.Authorization,
+    /^AWS4-HMAC-SHA256 Credential=AKIA_TEST_KEY\/20261212\/auto\/s3\/aws4_request, SignedHeaders=cache-control;content-type;host;x-amz-content-sha256;x-amz-date, Signature=[0-9a-f]{64}$/,
+  );
 });
 
 test("runUpload retries transient failures and resumes from saved manifest", async () => {
