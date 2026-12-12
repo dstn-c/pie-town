@@ -280,3 +280,42 @@ $("sugList").addEventListener("click", async (e) => {
 loadSuggestions().catch(() => {});
 loadRoutes().catch((e) => banner(e.message.includes("Access") || e.message.includes("signed in")
   ? "Admin is locked: " + e.message : "Couldn't load: " + e.message));
+
+// --- Race holds (src/races.ts) ---
+async function loadRaces() {
+  const { races } = await api("/api/races");
+  const now = new Date().toISOString();
+  $("raceList").innerHTML = races.length ? races.map((r) => {
+    const live = r.starts_at <= now && r.ends_at > now;
+    const state = live ? "<b>on now</b>" : r.ends_at <= now ? (r.released_at ? "ended, fixes settled" : "ended") : "upcoming";
+    return `<li data-id="${esc(r.id)}"><div><b>${esc(r.name)}</b> <span class="dim">${esc(r.route_name || r.route_id)} · ${state}</span></div>
+      <div class="dim">${new Date(r.starts_at).toLocaleString()} → ${new Date(r.ends_at).toLocaleString()}</div>
+      <div><button class="ghost" data-act="delete">Remove</button></div></li>`;
+  }).join("") : `<li class="dim">No races yet.</li>`;
+}
+$("raceBtn").addEventListener("click", async () => {
+  $("raceRoute").innerHTML = state.routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name || r.id)}</option>`).join("");
+  $("raceDlg").showModal();
+  await loadRaces().catch((e) => { $("raceList").innerHTML = `<li>${esc(e.message)}</li>`; });
+});
+$("raceClose").addEventListener("click", () => $("raceDlg").close());
+$("raceForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const f = new FormData(e.target);
+  const body = Object.fromEntries(f.entries());
+  body.startsAt = new Date(body.startsAt).toISOString();
+  body.endsAt = new Date(body.endsAt).toISOString();
+  try {
+    await api("/api/races", { method: "POST", body: JSON.stringify(body) });
+    $("raceMsg").textContent = "Saved.";
+    await loadRaces();
+  } catch (err) { $("raceMsg").textContent = err.message; }
+});
+$("raceList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-act=delete]");
+  if (!b) return;
+  const id = b.closest("li").dataset.id;
+  if (!confirm(`Remove the ${id} hold? Fixes it held stay in Suggestions.`)) return;
+  try { await api(`/api/races?id=${encodeURIComponent(id)}`, { method: "DELETE" }); await loadRaces(); }
+  catch (err) { banner(err.message); }
+});

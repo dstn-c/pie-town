@@ -18,7 +18,23 @@
     <label class="auto"><input id="autoPub" type="checkbox"> Auto-publish</label>
     <button id="addRoute" class="ghost">+ Add route</button>
     <button id="sugBtn" class="ghost">Suggestions</button>
+    <button id="raceBtn" class="ghost">Race holds</button>
   </header>
+
+  <dialog id="raceDlg" class="dlg wide">
+    <div class="editor-head"><h2>Race holds</h2><button type="button" id="raceClose" class="ghost" aria-label="Close">✕</button></div>
+    <p class="dim">While a race is on, riders' fixes to stops on its route are saved but not applied, so every racer has the same stop data. Moderators can still close stops (safety). When the window ends, fixes two riders agreed on apply; the rest wait here in Suggestions.</p>
+    <ul id="raceList" class="sugs"></ul>
+    <form id="raceForm" class="race-form">
+      <label>Id <input name="id" placeholder="tour-divide-2027" required pattern="[a-z0-9][a-z0-9-]{1,63}"></label>
+      <label>Name <input name="name" placeholder="Tour Divide" required maxlength="80"></label>
+      <label>Route <select name="routeId" id="raceRoute" required></select></label>
+      <label>Starts <input name="startsAt" type="datetime-local" required></label>
+      <label>Ends <input name="endsAt" type="datetime-local" required></label>
+      <button type="submit">Save hold</button>
+      <span id="raceMsg" class="dim"></span>
+    </form>
+  </dialog>
 
   <dialog id="sugDlg" class="dlg wide">
     <div class="editor-head"><h2>Riders' suggestions</h2><button type="button" id="sugClose" class="ghost" aria-label="Close">✕</button></div>
