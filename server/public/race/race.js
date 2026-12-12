@@ -74,8 +74,9 @@ async function main() {
 }
 
 function listRaces(routes) {
-  const races = routes.filter((r) => r.raceStart);
-  const list = races.length ? races : routes;
+  // Only routes a moderator marked as recognized events; personal routes stay in /catalog for Karoos.
+  const list = routes.filter((r) => r.listed)
+    .sort((a, b) => (a.raceStart || "9999").localeCompare(b.raceStart || "9999") || a.name.localeCompare(b.name));
   $("races").innerHTML = list.map((r) => `<li><a href="/race/?id=${encodeURIComponent(r.id)}"><b>${esc(r.name)}</b><br>
     <span class="dim">${r.stops} stops${r.lastStopMile ? ` over ${r.lastStopMile} miles` : ""}${r.raceStart ? ` · starts ${new Date(r.raceStart).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })}` : ""}</span></a></li>`).join("")
     || `<li class="dim">No race routes yet.</li>`;
