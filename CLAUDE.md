@@ -19,8 +19,14 @@ Read this first, then `docs/PLAN.md` (§5c is the current direction) and the REA
 - Privacy: no rider names stored (random "Rider XXXX" tags, hashed athlete ids). A rider's
   route never leaves the Karoo. Don't add anything that stores more about riders without
   updating `server/public/privacy/` first.
-- The owner deploys himself (Windows): `server\update.bat` (migrations, the stop-map extras
-  below, deploy). Don't probe write endpoints on the live site.
+- Deploys are automatic: merging to `main` runs `.github/workflows/deploy-server.yml` when
+  `server/` code, `public/`, migrations or config change (typecheck + tests, then
+  `wrangler pages deploy`, then a smoke check of pietown.bike). If D1 migrations are pending it
+  stops instead of applying them; the owner applies them (`npm run migrate:remote`, or re-run the
+  workflow with "Apply pending D1 migrations"). Stop-map tiles are NOT deployed by CI; the owner
+  uploads them with `server\tiles-upload.bat`. `server\update.bat` is a manual fallback.
+  Karoo releases build from `v*` tags (`karoo-release.yml`). After a merge, tell the owner it
+  auto-deploys rather than asking him to deploy. Don't probe write endpoints on the live site.
 - Keep Workers Free limits in mind: 10 ms CPU per request, 100k Functions requests/day, D1
   ~5M reads / 100k writes per day. Heavy work goes to deploy-time scripts or the device.
 - Pie Town is built largely with AI; the site's /about/ page and the README say so.
