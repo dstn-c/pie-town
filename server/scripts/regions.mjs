@@ -1,6 +1,6 @@
 // Regions for the Karoo's "download before a trip" screen (PLAN §5c step 4).
 // Run by tiles-upload.bat (or update.bat --with-tiles).
-// Writes public/tiles/v2/regions.json: one entry per state/province the stop map covers, with
+// Writes .tiles/v2/regions.json: one entry per state/province the stop map covers, with
 // the squares that have stops inside its bounding box (a little extra near borders is fine:
 // it's a download set) and their total size.
 import { existsSync, readFileSync, statSync, writeFileSync } from "node:fs";
@@ -80,7 +80,11 @@ export const REGIONS = {
 };
 
 const D = 0.25;
-const DEFAULT_DIR = new URL("../public/tiles/v2/", import.meta.url);
+const PRIMARY_DIR = new URL("../.tiles/v2/", import.meta.url);
+const LEGACY_DIR = new URL("../public/tiles/v2/", import.meta.url);
+const DEFAULT_DIR = existsSync(new URL("squares.txt", PRIMARY_DIR)) || !existsSync(new URL("squares.txt", LEGACY_DIR))
+  ? PRIMARY_DIR
+  : LEGACY_DIR;
 
 function toDirUrl(dir) {
   if (dir instanceof URL) return dir.href.endsWith("/") ? dir : new URL(`${dir.href}/`);

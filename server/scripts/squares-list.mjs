@@ -1,13 +1,15 @@
-// For the Karoo, whose downloads are capped at 100 KB (PLAN §5c). Run by update.bat before deploy.
-// - public/tiles/v2/squares.txt: when the tiles were built, then the squares that have stops
+// For the Karoo, whose downloads are capped at 100 KB (PLAN §5c). Run by tiles-upload.bat.
+// - .tiles/v2/squares.txt: when the tiles were built, then the squares that have stops
 //   ("162_-421" or, when split, "162_-421*2"). Squares not listed have nothing to download.
-// - public/tiles/v2/parts/<square>.<n>.json: squares over PART_BYTES cut into pieces
+// - .tiles/v2/parts/<square>.<n>.json: squares over PART_BYTES cut into pieces
 //   (n = 1, 2, …), each a list of the same records. The website keeps using the whole files.
 // Does nothing when squares.txt is newer than index.json and the pieces exist.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 
 const PART_BYTES = 80_000;
-const dir = new URL("../public/tiles/v2/", import.meta.url);
+const primaryDir = new URL("../.tiles/v2/", import.meta.url);
+const legacyDir = new URL("../public/tiles/v2/", import.meta.url);
+const dir = existsSync(new URL("index.json", primaryDir)) || !existsSync(new URL("index.json", legacyDir)) ? primaryDir : legacyDir;
 const index = new URL("index.json", dir), out = new URL("squares.txt", dir), partsDir = new URL("parts/", dir);
 if (!existsSync(index)) process.exit(0);
 if (existsSync(out) && existsSync(partsDir) && statSync(out).mtimeMs >= statSync(index).mtimeMs) process.exit(0);

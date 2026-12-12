@@ -52,7 +52,9 @@ const TILE_DEG = 0.25;
 
 export function defaultTilesDir(): string {
   const here = dirname(fileURLToPath(import.meta.url));
-  return resolve(here, "../../../server/public/tiles/v2");
+  const primary = resolve(here, "../../../server/.tiles/v2");
+  const legacy = resolve(here, "../../../server/public/tiles/v2");
+  return existsSync(primary) || !existsSync(legacy) ? primary : legacy;
 }
 
 function normalizeWebsiteUrl(raw: string | undefined): string | null {
@@ -271,7 +273,7 @@ function scanRouteJson(routeJsonPath: string, tilesDir?: string): StopCandidate[
 }
 
 /**
- * Scans `/server/public/tiles/v2/*.json` or a route JSON for stops missing `hours`
+ * Scans `/server/.tiles/v2/*.json` or a route JSON for stops missing `hours`
  * that have a `website` or `contact:website` tag.
  */
 export function findStopsMissingHours(options: FindStopsOptions = {}): FindStopsResult {

@@ -66,6 +66,8 @@ interface UploadTilesModule {
     dryRun?: boolean;
     all?: boolean;
     concurrency?: number;
+    maxRetries?: number;
+    retryDelayMs?: number;
     local?: boolean;
     uploader?: (args: string[], item: TileEntry & { key: string; contentType: string; sha256: string }) => Promise<void>;
   }) => Promise<UploadSummary>;

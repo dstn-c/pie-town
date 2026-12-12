@@ -1,10 +1,10 @@
 // Cut the regional extracts into map tiles for the website (PLAN §5b phase 2).
 //
-//   npm run tiles -- --osm .cache/osm/us_colorado.geojsonseq --osm ... [--out ../../server/public/tiles]
+//   npm run tiles -- --osm .cache/osm/us_colorado.geojsonseq --osm ... [--out ../../server/.tiles]
 //   npm run tiles -- --all [--from <dir>]   (every .geojsonseq in .cache/osm, or in <dir>)
 //
-// Writes <out>/v1/<cell>.json (stops in one TILE_DEG cell) and <out>/v1/index.json
-// (covered cells and their counts, sources). Re-run after `npm run extract`, then deploy.
+// Writes <out>/v2/<cell>.json (stops in one TILE_DEG cell) and <out>/v2/index.json
+// (covered cells and their counts, sources). Re-run after `npm run extract`, then run tiles-upload.bat.
 
 import { createReadStream } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -20,7 +20,7 @@ const { values } = parseArgs({
     osm: { type: "string", multiple: true, default: [] },
     all: { type: "boolean", default: false },
     from: { type: "string" },
-    out: { type: "string", default: join("..", "..", "server", "public", "tiles") },
+    out: { type: "string", default: join("..", "..", "server", ".tiles") },
   },
 });
 
@@ -70,8 +70,18 @@ for (const dir of new Set(files.map((f) => dirname(f)))) {
 }
 
 const outDir = join(values.out, `v${TILE_FORMAT}`);
+// Preserve incremental R2 upload manifests across rebuilds so unchanged tiles aren't re-uploaded.
+const preservedManifests = new Map<string, string>();
+for (const name of [".r2-uploaded.json", ".r2-uploaded-local.json"]) {
+  try {
+    preservedManifests.set(name, await readFile(join(outDir, name), "utf8"));
+  } catch { /* none yet */ }
+}
 await rm(values.out, { recursive: true, force: true }); // older formats too
 await mkdir(outDir, { recursive: true });
+for (const [name, content] of preservedManifests) {
+  await writeFile(join(outDir, name), content);
+}
 let bytes = 0;
 for (const [c, list] of cells) {
   list.sort((a, b) => a[2] - b[2] || a[3] - b[3]);

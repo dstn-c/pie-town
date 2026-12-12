@@ -9,7 +9,7 @@ This guide covers two seeding workflows for Pie Town:
 
 ## 1. Expanding `/tiles/v2/` to Additional States & Presets
 
-The website and Karoo read quarter-degree (`0.25° × 0.25°`) OpenStreetMap stop tiles stored under `server/public/tiles/v2/` (`<cell>.json`, `index.json`, `squares.txt`, `parts/`, and `hours/`). Currently the tiles only cover regions whose `.geojsonseq` extracts were built into `server/public/tiles/v2/`. Routes passing outside covered cells trigger an `"outside the stop map"` warning.
+The website and Karoo read quarter-degree (`0.25° × 0.25°`) OpenStreetMap stop tiles served from Cloudflare R2 (`pie-town-tiles` under `v2/`) and staged locally under `server/.tiles/v2/` (`<cell>.json`, `index.json`, `squares.txt`, `parts/`, and `hours/`). Currently the tiles only cover regions whose `.geojsonseq` extracts were built into `server/.tiles/v2/` and uploaded to R2. Routes passing outside covered cells trigger an `"outside the stop map"` warning.
 
 ### Prerequisites
 
@@ -74,26 +74,28 @@ To build tiles from specific files instead of every `.geojsonseq` in `.cache/osm
 npm run tiles -- --osm .cache/osm/us_colorado.geojsonseq --osm .cache/osm/us_utah.geojsonseq
 ```
 
-`tiles-cli.ts` replaces `server/public/tiles/` and writes `server/public/tiles/v2/<cell>.json` and `server/public/tiles/v2/index.json` (recording covered cells and `sources` from `SOURCES.txt`).
+`tiles-cli.ts` replaces `server/.tiles/` (preserving `.r2-uploaded*.json` manifests) and writes `server/.tiles/v2/<cell>.json` and `server/.tiles/v2/index.json` (recording covered cells and `sources` from `SOURCES.txt`).
 
-### Step 3: Split Karoo tile pieces, precompute hours, and deploy
+### Step 3: Split Karoo tile pieces, precompute hours, and upload to R2
 
-On **Windows**, run `server/update.bat`. It performs all deployment steps in order:
+On **Windows**, run `server/tiles-upload.bat`. It performs all tile metadata and R2 upload steps in order:
 
-1. Applies pending D1 migrations (`npx wrangler d1 migrations apply pie-town --remote`).
-2. Runs `node scripts\squares-list.mjs` to write `server/public/tiles/v2/squares.txt` and split any square over `80,000` bytes into `server/public/tiles/v2/parts/<square>.<n>.json` (for the Karoo's 100 KB payload cap).
-3. Runs `node --experimental-strip-types --no-warnings scripts\hours-spans.ts` to write 120-day precomputed `open`/`openUnknown` spans into `server/public/tiles/v2/hours/<square>.json` for complex `opening_hours` rules (seasons, sunrise/sunset, holidays) that the Karoo's simple parser cannot evaluate directly.
-4. Deploys to production via `npx wrangler pages deploy --branch main`.
+1. Runs `node scripts\squares-list.mjs` to write `server/.tiles/v2/squares.txt` and split any square over `80,000` bytes into `server/.tiles/v2/parts/<square>.<n>.json` (for the Karoo's 100 KB payload cap).
+2. Runs `node --experimental-strip-types --no-warnings scripts\hours-spans.ts` to write 120-day precomputed `open`/`openUnknown` spans into `server/.tiles/v2/hours/<square>.json` for complex `opening_hours` rules (seasons, sunrise/sunset, holidays) that the Karoo's simple parser cannot evaluate directly.
+3. Runs `node scripts\regions.mjs` to write `server/.tiles/v2/regions.json`.
+4. Runs `node scripts\upload-tiles.mjs` to incrementally upload only new or changed files to R2 `pie-town-tiles/v2/`.
+
+Code deploys run separately via `server/update.bat` (`npx wrangler pages deploy --branch main`), uploading only the ~35 static site files in `server/public/`.
 
 On **macOS / Linux**, run the equivalent steps in `server/`:
 
 ```sh
 cd server
 npm install
-npx wrangler d1 migrations apply pie-town --remote
 node scripts/squares-list.mjs
 node --experimental-strip-types --no-warnings scripts/hours-spans.ts
-npx wrangler pages deploy --branch main
+node scripts/regions.mjs
+node scripts/upload-tiles.mjs
 ```
 
 > **Note:** Always deploy production with `--branch main` so Wrangler updates `pie-town-routes.pages.dev` rather than creating a preview deployment.

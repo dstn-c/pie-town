@@ -43,13 +43,13 @@ export const TOOL_DEFINITIONS: readonly McpToolDefinition[] = [
   {
     name: "find_stops_missing_hours",
     description:
-      "Scan local /server/public/tiles/v2/*.json or a route JSON file for POIs missing opening_hours that have a website or contact:website tag.",
+      "Scan local /server/.tiles/v2/*.json or a route JSON file for POIs missing opening_hours that have a website or contact:website tag.",
     inputSchema: {
       type: "object",
       properties: {
         tilesDir: {
           type: "string",
-          description: "Optional path to tiles/v2 directory (defaults to ../../server/public/tiles/v2).",
+          description: "Optional path to tiles/v2 directory (defaults to ../../server/.tiles/v2).",
         },
         routeJsonPath: {
           type: "string",

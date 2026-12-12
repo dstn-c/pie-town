@@ -12,7 +12,7 @@ Standalone Node 22+ TypeScript MCP server and CLI for **website-based POI `openi
 
 ## MCP Tools
 
-1. `find_stops_missing_hours` — Scans `/server/public/tiles/v2/*.json` or a route JSON file for stops missing `hours` that have a `website` or `contact:website` tag.
+1. `find_stops_missing_hours` — Scans `/server/.tiles/v2/*.json` or a route JSON file for stops missing `hours` that have a `website` or `contact:website` tag.
 2. `fetch_website_hours` — Fetches a store's `http://` or `https://` website URL (optionally following same-origin `/hours`, `/contact`, `/location` subpages when `followSubpages: true`), parses `<script type="application/ld+json">` and text hour blocks, and validates/normalizes into strict OSM `opening_hours`.
 3. `stage_hours_batch` — Applies high-risk checks and deterministic 1-in-N spot-check sampling to a batch of stop proposals, returning summary stats, `/admin/` JSON payload, and D1 SQL (`batch.json` / `batch.sql` if `outputDir` is provided).
 4. `audit_hours_batch` — Audits a staged `batch.json` for scraping anomalies (happy-hour windows, single-day JSON-LD, AM/PM inversions, lodging dining hours) and optionally cross-checks against a community GPX waypoint file.

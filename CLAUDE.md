@@ -49,11 +49,12 @@ Cloudflare Pages site where riders fix stops. Karoo is ~1% of Tour Divide riders
 
 **Server (`server/`, Pages Functions + D1):** public `/catalog`, `/fixes?cells=…`, route files;
 riders `/my/` (Strava sign-in, suggestions), moderators `/admin/` + `/api` (Cloudflare Access);
-`/internal/autopublish` via the cron Worker. Static stop map in `public/tiles/v2/` (not in git;
-built by `tools/prep` `npm run tiles`, copied by the owner). Deploy-time scripts run by
-`update.bat`: `scripts/squares-list.mjs` (squares.txt + split squares over 80 KB into
-`parts/`, because Karoo downloads are capped at 100 KB), `scripts/hours-spans.ts` (120 days of
-spans for hours the Karoo can't read → `hours/`), `scripts/regions.mjs` (`regions.json`).
+`/internal/autopublish` via the cron Worker. Stop map served from R2 `pie-town-tiles` under `v2/`
+(staged locally in `server/.tiles/v2/`, not in git; built by `tools/prep` `npm run tiles`, uploaded
+by `tiles-upload.bat`). Tile metadata scripts run by `tiles-upload.bat`: `scripts/squares-list.mjs`
+(squares.txt + split squares over 80 KB into `parts/`, because Karoo downloads are capped at 100 KB),
+`scripts/hours-spans.ts` (120 days of spans for hours the Karoo can't read → `hours/`),
+`scripts/regions.mjs` (`regions.json`), and `scripts/upload-tiles.mjs`.
 
 **Prep tool (`tools/prep/`, TypeScript, Node 22):** OSM extracts, GPX matching, opening hours,
 route files, the stop map tiles; its matcher is bundled for the website (`npm run bundle`).

@@ -1,5 +1,5 @@
 // Incremental R2 tile uploader for Pie Town stop-map tiles.
-// Uploads files from server/public/tiles/v2/ to R2 bucket `pie-town-tiles` under key prefix `v2/`.
+// Uploads files from server/.tiles/v2/ to R2 bucket `pie-town-tiles` under key prefix `v2/`.
 // Tracks uploaded SHA-256 hashes in <dir>/.r2-uploaded.json (never uploaded to R2) so repeat runs
 // only upload new or changed files. Uploads square/part/hours data files first, and uploads
 // index.json, squares.txt, and regions.json LAST so clients never observe a broken index.
@@ -27,13 +27,17 @@ export const TILE_PATH_RE =
   /^(index\.json|squares\.txt|regions\.json|-?\d{1,4}_-?\d{1,4}\.json|parts\/-?\d{1,4}_-?\d{1,4}\.\d+\.json|hours\/-?\d{1,4}_-?\d{1,4}\.json)$/;
 
 const SERVER_DIR = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const DEFAULT_TILES_DIR = resolve(SERVER_DIR, "public", "tiles", "v2");
+const PRIMARY_TILES_DIR = resolve(SERVER_DIR, ".tiles", "v2");
+const LEGACY_TILES_DIR = resolve(SERVER_DIR, "public", "tiles", "v2");
+const DEFAULT_TILES_DIR = existsSync(PRIMARY_TILES_DIR) || !existsSync(LEGACY_TILES_DIR)
+  ? PRIMARY_TILES_DIR
+  : LEGACY_TILES_DIR;
 const LOCAL_WRANGLER_BIN = resolve(SERVER_DIR, "node_modules", "wrangler", "bin", "wrangler.js");
 
 const USAGE = `Usage: node scripts/upload-tiles.mjs [options]
 
   --bucket <name>     R2 bucket name (default: ${DEFAULT_BUCKET})
-  --dir <path>        Local tiles directory (default: server/public/tiles/v2)
+  --dir <path>        Local tiles directory (default: server/.tiles/v2)
   --dry-run           Show what would be uploaded without writing to R2 or manifest
   --all               Force re-upload of all tile files, ignoring manifest
   --concurrency <n>   Parallel wrangler uploads (default: ${DEFAULT_CONCURRENCY})

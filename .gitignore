@@ -37,7 +37,8 @@ tools/hours-mcp/out/
 # Local editor / agent settings
 .claude/
 
-# Stop-map tiles are built on the PC and deployed, not committed
+# Stop-map tiles are built on the PC and uploaded to R2, not committed
+server/.tiles/
 server/public/tiles/
 
 # Personal route files (keep test fixtures)

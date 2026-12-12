@@ -151,10 +151,10 @@ npx wrangler r2 bucket create pie-town-tiles
 Updating tiles after extracting new or refreshed regions:
 
 1. `run-extract.bat` (or `npm run extract` in `tools/prep`) for fresh OSM data, any regions.
-2. **`tiles.bat`**: writes `public/tiles/v2` from those extracts.
+2. **`tiles.bat`**: writes `.tiles/v2` (outside `public/` so Pages deploys stay ~35 files) from those extracts.
 3. **`tiles-upload.bat`**: builds `squares.txt`, `hours/`, and `regions.json`, then
    incrementally uploads only new or changed files to R2 (tracks SHA-256 hashes in
-   `public/tiles/v2/.r2-uploaded.json`; supports `--dry-run` and `--all`).
+   `.tiles/v2/.r2-uploaded.json`; supports `--dry-run`, `--all`, and `--local`).
 
 Code deploys (**`update.bat`**) skip tile builds and uploads by default so Pages deploys stay
 fast (pass `--with-tiles` if you want to build and upload tiles in the same run).

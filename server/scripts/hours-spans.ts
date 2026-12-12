@@ -1,17 +1,19 @@
 // Opening hours the Karoo can't read itself (PLAN §5c step 2): seasons, sunrise/sunset, open
-// ends, comments… about 4% of the stop map. Run by update.bat before deploy (Node, no Worker
-// CPU limit). For every square with such stops, writes public/tiles/v2/hours/<square>.json:
+// ends, comments… about 4% of the stop map. Run by tiles-upload.bat (Node, no Worker
+// CPU limit). For every square with such stops, writes .tiles/v2/hours/<square>.json:
 //   { "start": <UTC epoch minute>, "end": …, "stops": { "osm:node/1": [open, unknown], … } }
 // where open/unknown are flat lists of minute gaps, each from the previous boundary (the first
 // from start): [s1, e1 - s1, s2 - e1, e2 - s2, …]. Small numbers keep files under the Karoo's
 // 100 KB download limit.
-// Spans cover WINDOW_DAYS from today, so deploy at least every few months to keep them current.
+// Spans cover WINDOW_DAYS from today, so refresh tiles at least every few months to keep them current.
 // squares.txt gets a third line listing the squares that have an hours file.
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { expand } from "../src/hours.ts";
 
 const WINDOW_DAYS = 120;
-const dir = new URL("../public/tiles/v2/", import.meta.url);
+const primaryDir = new URL("../.tiles/v2/", import.meta.url);
+const legacyDir = new URL("../public/tiles/v2/", import.meta.url);
+const dir = existsSync(new URL("index.json", primaryDir)) || !existsSync(new URL("index.json", legacyDir)) ? primaryDir : legacyDir;
 const hoursDir = new URL("hours/", dir);
 const index = new URL("index.json", dir), list = new URL("squares.txt", dir);
 if (!existsSync(index) || !existsSync(list)) process.exit(0);
