@@ -15,8 +15,8 @@ export const KEY_PREFIX = "v2/";
 export const CACHE_CONTROL = "public, max-age=3600";
 export const MANIFEST_FILENAME = ".r2-uploaded.json";
 export const LOCAL_MANIFEST_FILENAME = ".r2-uploaded-local.json";
-export const DEFAULT_CONCURRENCY = 8;
-export const DEFAULT_MAX_RETRIES = 4;
+export const DEFAULT_CONCURRENCY = 4;
+export const DEFAULT_MAX_RETRIES = 6;
 export const DEFAULT_RETRY_DELAY_MS = 1000;
 const CHECKPOINT_EVERY = 25;
 
@@ -273,12 +273,20 @@ async function createDirectR2Uploader(bucket) {
       const detail = await res.text().catch(() => "");
       const err = new Error(`R2 API HTTP ${res.status}: ${detail.slice(0, 200).trim()}`);
       err.status = res.status;
+      const retryAfter = res.headers.get("retry-after");
+      if (retryAfter) {
+        const secs = Number(retryAfter);
+        if (Number.isFinite(secs) && secs > 0) err.retryAfterMs = secs * 1000;
+      }
       throw err;
     }
   };
 }
 
-export async function withRetries(fn, { maxRetries = DEFAULT_MAX_RETRIES, baseDelayMs = DEFAULT_RETRY_DELAY_MS } = {}) {
+export async function withRetries(
+  fn,
+  { maxRetries = DEFAULT_MAX_RETRIES, baseDelayMs = DEFAULT_RETRY_DELAY_MS, onRateLimit } = {},
+) {
   let attempt = 0;
   for (;;) {
     try {
@@ -289,7 +297,12 @@ export async function withRetries(fn, { maxRetries = DEFAULT_MAX_RETRIES, baseDe
       const nonRetryable = status !== null && status >= 400 && status < 500 && status !== 408 && status !== 429;
       if (nonRetryable || attempt > maxRetries) throw err;
       if (baseDelayMs > 0) {
-        await sleep(baseDelayMs * Math.pow(2, attempt - 1));
+        const is429 = status === 429;
+        const delayMs = is429
+          ? Math.max(err?.retryAfterMs ?? 0, Math.min(60_000, 15_000 * attempt))
+          : baseDelayMs * Math.pow(2, attempt - 1);
+        if (is429) onRateLimit?.(delayMs);
+        await sleep(delayMs);
       }
     }
   }
@@ -425,6 +438,8 @@ export async function runUpload(options = {}) {
 
   let uploadedCount = 0;
   const totalToUpload = toUpload.length;
+  let pausedUntilMs = 0;
+  let lastRateLimitLogMs = 0;
 
   async function uploadOne(item) {
     const args = buildWranglerArgs({
@@ -435,7 +450,25 @@ export async function runUpload(options = {}) {
       cacheControl: CACHE_CONTROL,
       local,
     });
-    await withRetries(() => uploader(args, item), { maxRetries, baseDelayMs: retryDelayMs });
+    await withRetries(
+      async () => {
+        const waitMs = pausedUntilMs - Date.now();
+        if (waitMs > 0) await sleep(waitMs);
+        return uploader(args, item);
+      },
+      {
+        maxRetries,
+        baseDelayMs: retryDelayMs,
+        onRateLimit: (delayMs) => {
+          const until = Date.now() + delayMs;
+          if (until > pausedUntilMs) pausedUntilMs = until;
+          if (Date.now() - lastRateLimitLogMs > 10_000) {
+            lastRateLimitLogMs = Date.now();
+            console.log(`upload-tiles: Cloudflare API rate limit (429), pausing ${Math.round(delayMs / 1000)}s...`);
+          }
+        },
+      },
+    );
     nextHashes[item.relPath] = item.sha256;
     uploadedCount++;
     if (uploadedCount % CHECKPOINT_EVERY === 0) {
