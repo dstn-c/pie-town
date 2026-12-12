@@ -13,8 +13,8 @@ android {
         // java.time (used by :core) needs API 26. Karoo 2 is Android 8.1 (API 27).
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.1.1"
     }
 
     val releaseStoreFile = providers.gradleProperty("pietown.storeFile")
