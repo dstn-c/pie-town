@@ -385,6 +385,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 
 ---
 | 2026-12-12 | **Site nav lives in one place: `server/scripts/nav.mjs`.** It rewrites `<nav class="pt-nav">` in every page under `public/` (marking the current section); `update.bat`/`deploy.bat` run it before deploying and `test/nav.test.ts` fails if a page drifts. Pages stay static HTML. | Hand-copied navs had drifted (Devices missing on /race/, Races missing on /my/); a build-time sync avoids JS includes and Functions requests |
+| 2026-12-12 | **Races page lists only routes a moderator marks as recognized events** (`routes.listed`, migration 0013, "On Races page" in /admin/). `/catalog` still returns every route (with `listed`) so Karoos can load personal routes; `/race/` shows listed ones sorted by start date. fc-steamboat (owner's own ride) is unlisted; Life Time Grand Prix races are the next to add. | Personal GPX rides were showing next to real events |
 
 ## 9. Related idea backlog (separate projects)
 

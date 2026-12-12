@@ -40,6 +40,8 @@ function showRouteInfo() {
   $("publish").disabled = !r.changed_since && !!r.published_at;
   $("autoPub").checked = r.auto_publish !== 0;
   $("autoPub").title = "Publish changes automatically once the route has been quiet for 30 minutes (checked hourly)";
+  $("listed").checked = r.listed === 1;
+  $("listed").title = "Show this route on the public Races page (recognized events only, not personal routes)";
   $("publish").textContent = r.changed_since || !r.published_at ? `Publish v${r.current_version + 1}` : "Published";
 }
 
@@ -203,6 +205,16 @@ $("autoPub").addEventListener("change", async (e) => {
     await api(`/api/routes/${encodeURIComponent(state.route.id)}/settings`, { method: "PATCH", body: JSON.stringify({ autoPublish: on }) });
     const r = state.routes.find((x) => x.id === state.route.id);
     if (r) r.auto_publish = on ? 1 : 0;
+    showRouteInfo();
+  } catch (x) { e.target.checked = !on; banner(x.message); }
+});
+
+$("listed").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  try {
+    await api(`/api/routes/${encodeURIComponent(state.route.id)}/settings`, { method: "PATCH", body: JSON.stringify({ listed: on }) });
+    const r = state.routes.find((x) => x.id === state.route.id);
+    if (r) r.listed = on ? 1 : 0;
     showRouteInfo();
   } catch (x) { e.target.checked = !on; banner(x.message); }
 });
