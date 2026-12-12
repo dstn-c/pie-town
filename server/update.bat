@@ -24,6 +24,10 @@ if /i "%~1"=="--with-tiles" (
   echo Note: stop-map tiles are updated separately via tiles-upload.bat.
 )
 echo.
+echo === Site nav
+call node scripts\nav.mjs
+if errorlevel 1 (echo Nav update failed; not deploying. & pause & exit /b 1)
+echo.
 echo === Deploy
 call npx wrangler pages deploy --branch main
 echo.

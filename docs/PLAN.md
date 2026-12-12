@@ -384,6 +384,7 @@ can't be evaluated. Outside the window the answer is Unknown.
 | 2026-12-11 | **Privacy-preserving passwordless email sign-in (Resend).** `POST /auth/email/start` + `GET /auth/email/callback` send a 15-minute single-use magic link via Resend, discard the raw email address, and store only a keyed HMAC hash (`provider='email'`, `provider_id=h1:…`) plus a SHA-256 hashed login token deleted atomically on use (5/60m rate limit, same-origin CSRF check, local dev `devLink`). Contact addresses moved to `support@pietown.bike` / `privacy@pietown.bike`. | Lets riders fix stops without a Strava account while keeping Pie Town's zero-PII guarantee |
 
 ---
+| 2026-12-12 | **Site nav lives in one place: `server/scripts/nav.mjs`.** It rewrites `<nav class="pt-nav">` in every page under `public/` (marking the current section); `update.bat`/`deploy.bat` run it before deploying and `test/nav.test.ts` fails if a page drifts. Pages stay static HTML. | Hand-copied navs had drifted (Devices missing on /race/, Races missing on /my/); a build-time sync avoids JS includes and Functions requests |
 
 ## 9. Related idea backlog (separate projects)
 
