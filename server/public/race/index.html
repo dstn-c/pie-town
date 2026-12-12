@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Race stops · Pie Town</title>
+  <meta name="description" content="Every resupply stop along bikepacking race routes like the Tour Divide, with opening hours, and what a rider will find open when they get there.">
+  <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/site.css?v=2">
+  <link rel="stylesheet" href="/race/race.css">
+</head>
+<body>
+  <header class="pt-header">
+    <div class="pt-header-inner">
+      <a class="pt-brand" href="/"><img class="mark-light" src="/img/mark.svg" alt=""><img class="mark-dark" src="/img/mark-on-dark.svg" alt="">Pie Town</a>
+      <nav class="pt-nav" aria-label="Main"><a href="/#how">How it works</a><a href="/race/">Races</a><a href="/my/">Fix a stop</a></nav>
+    </div>
+  </header>
+
+  <main class="pt-page">
+    <section id="pick" hidden>
+      <p class="pt-eyebrow">For dot watchers</p>
+      <h1 class="t-display">Race stops</h1>
+      <p class="t-body-lg dim">Every food, water, lodging and bike stop along a race route, with opening hours. Enter where a rider is and how fast they're going to see what will be open when they get there.</p>
+      <ul id="races" class="race-list"></ul>
+    </section>
+
+    <section id="race" hidden>
+      <p class="pt-eyebrow"><a href="/race/">Races</a></p>
+      <h1 class="t-display" id="rName"></h1>
+      <p class="dim" id="rMeta"></p>
+
+      <div class="watch pt-card">
+        <h2 class="t-heading-1">Where's your rider?</h2>
+        <p class="dim">Take the rider's mile from the race tracker. The pace is their average including stops; many Tour Divide riders average 7–10 mph over a day.</p>
+        <form id="watch" class="watch-form">
+          <label>Mile <input id="wMile" type="number" min="0" step="0.1" value="0" inputmode="decimal"></label>
+          <label>Average mph <input id="wMph" type="number" min="1" max="25" step="0.5" value="8" inputmode="decimal"></label>
+          <label>At <input id="wAt" type="datetime-local"></label>
+          <fieldset class="cats"><legend class="visually-hidden">Kinds of stop</legend>
+            <label><input type="checkbox" value="food" checked> Food</label>
+            <label><input type="checkbox" value="water" checked> Water</label>
+            <label><input type="checkbox" value="lodging" checked> Lodging</label>
+            <label><input type="checkbox" value="bike" checked> Bike</label>
+          </fieldset>
+        </form>
+        <ol id="ahead" class="stops"></ol>
+        <p class="dim small">Times are estimates from the pace you entered and each stop's opening hours (in its own time zone). Hours can be out of date; “?” means no hours known.</p>
+      </div>
+
+      <h2 class="t-heading-1">Longest stretches</h2>
+      <div id="gaps" class="gaps"></div>
+
+      <h2 class="t-heading-1">All stops</h2>
+      <p class="dim"><input id="search" type="search" placeholder="Search stops or towns" aria-label="Search stops"></p>
+      <div id="all"></div>
+
+      <aside class="note pt-card">
+        <h2 class="t-heading-2">For spectators</h2>
+        <p>Please don't message racers about stops ahead. In self-supported races like the Tour Divide, that counts as outside help. Riders' fixes to stops on a race route are paused while the race is on, so every racer has the same information.</p>
+      </aside>
+    </section>
+
+    <p id="msg" class="dim"></p>
+  </main>
+
+  <div class="pt-page">
+    <footer class="pt-footer">
+      Stop data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders. Built largely with AI. <a href="/about/">About</a> · <a href="/privacy/">Privacy</a>
+    </footer>
+  </div>
+  <script type="module" src="/race/race.js"></script>
+</body>
+</html>
