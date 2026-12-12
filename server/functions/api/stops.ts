@@ -3,6 +3,7 @@
 // (Stop ids contain ':' and '/', so they travel in the query string.)
 import { json, problem, type Env } from "../../src/env.ts";
 import type { StopRow } from "../../src/publish.ts";
+import { holdFor, holdMessage, isSafetyEdit } from "../../src/races.ts";
 import { applyEdit, validateEdit } from "../../src/stop-edit.ts";
 
 export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
@@ -30,6 +31,9 @@ export const onRequestPatch: PagesFunction<Env, any, { user: string }> = async (
 
   const v = validateEdit(stop, body);
   if ("error" in v) return json(v, { status: 400 });
+  // During a race hold only closures (safety) go through, for moderators too.
+  const hold = await holdFor(env, stop.id);
+  if (hold && !isSafetyEdit(v.next)) return problem(409, `${holdMessage(hold)} Only closures can be applied during the race.`);
   const r = await applyEdit(env, stop, v.next, data.user);
   return json({ stop: r.stop, changed: r.changed });
 };

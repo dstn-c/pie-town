@@ -920,7 +920,7 @@ $("fixForm").addEventListener("submit", async (ev) => {
     } else {
       fix.pending.add(s.id);
       s._pending = true;
-      banner(`Thanks! Your fix for ${s.name} is waiting for a second rider or a moderator.`, true);
+      banner(r.held ? `Thanks! ${r.held.message}` : `Thanks! Your fix for ${s.name} is waiting for a second rider or a moderator.`, true);
     }
     $("fixForm").hidden = true;
     updateLocalGpxDownload();

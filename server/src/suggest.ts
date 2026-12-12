@@ -3,6 +3,7 @@
 //   - a second rider independently suggests the same thing, or
 //   - a moderator approves it on the admin page.
 // Otherwise it waits. Every applied change is in the stop's history and can be reverted.
+import { holdFor, holdMessage, isSafetyEdit } from "./races.ts";
 import type { Env } from "./env.ts";
 import { sha256Hex, type StopRow } from "./publish.ts";
 import type { SessionUser } from "./session.ts";
@@ -60,6 +61,10 @@ export async function suggest(env: Env, user: Rider, stop: StopRow, body: Record
   ]);
   const id = (ins.results[0] as { id: number }).id;
 
+  // A race is on along this stop's route: save, don't apply (src/races.ts).
+  const hold = await holdFor(env, stop.id, now);
+  if (hold) return { status: 200, result: "pending" as const, id, held: { race: hold.name, until: hold.endsAt, message: holdMessage(hold) } };
+
   let reason: string | null = null;
   let partner: number | null = null;
   if (user.trusted) reason = "trusted";
@@ -97,6 +102,8 @@ export async function decide(env: Env, id: number, action: "approve" | "reject",
   if (!stop) return { error: "That stop no longer exists", status: 404 };
   const user = s.user_id ? await env.DB.prepare("SELECT id, tag FROM users WHERE id = ?").bind(s.user_id).first<{ id: number; tag: string | null }>() : null;
   const next = JSON.parse(s.fields) as EditFields;
+  const hold = await holdFor(env, stop.id);
+  if (hold && !isSafetyEdit(next)) return { error: `Held: ${holdMessage(hold)} Only closures can be applied during the race.`, status: 409 };
   const applied = await applyEdit(env, stop, next, `${by}, suggested by ${user ? riderLabel(user) : "a deleted account"}`, { suggestionId: id });
   // Other riders' pending suggestions with the same content are settled too.
   await env.DB.prepare(`UPDATE suggestions SET status = 'applied', decided_at = ?, decided_by = ? WHERE id = ? OR (stop_id = ? AND status = 'pending' AND fingerprint = (SELECT fingerprint FROM suggestions WHERE id = ?))`)
