@@ -231,8 +231,23 @@ export async function downloadRegion(region: string, dir: string, maxAgeDays: nu
   const expected = (await (await fetchOk(`${url}.md5`)).text()).trim().split(/\s+/)[0];
   console.error(`${region}: downloading ${url}`);
   const res = await fetchOk(url);
+  const totalBytes = Number(res.headers.get("content-length") ?? 0);
   const tmp = `${path}.part`;
-  await pipeline(Readable.fromWeb(res.body as never), createWriteStream(tmp));
+  let downloaded = 0;
+  let nextLogAt = 25 * 1024 * 1024;
+  const startedAt = Date.now();
+  const bodyStream = Readable.fromWeb(res.body as never);
+  bodyStream.on("data", (chunk: Buffer) => {
+    downloaded += chunk.length;
+    if (downloaded >= nextLogAt) {
+      const mb = (downloaded / 1e6).toFixed(0);
+      const totalStr = totalBytes > 0 ? `/${(totalBytes / 1e6).toFixed(0)} MB` : " MB";
+      const rate = (downloaded / 1e6 / Math.max(0.1, (Date.now() - startedAt) / 1000)).toFixed(1);
+      console.error(`${region}: ${mb}${totalStr} (${rate} MB/s)`);
+      nextLogAt += 25 * 1024 * 1024;
+    }
+  });
+  await pipeline(bodyStream, createWriteStream(tmp));
   const actual = await md5File(tmp);
   if (actual !== expected) {
     await rm(tmp, { force: true });

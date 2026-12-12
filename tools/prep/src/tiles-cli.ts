@@ -1,7 +1,7 @@
 // Cut the regional extracts into map tiles for the website (PLAN §5b phase 2).
 //
-//   npm run tiles -- --osm .cache/osm/us_colorado.geojsonseq --osm ... [--out ../../server/.tiles]
-//   npm run tiles -- --all [--from <dir>]   (every .geojsonseq in .cache/osm, or in <dir>)
+//   npm run tiles -- --osm .cache/osm/us_colorado.geojsonseq --osm ... [--out ../../server/.tiles] [--merge]
+//   npm run tiles -- --all [--from <dir>] [--merge]   (every .geojsonseq in .cache/osm, or in <dir>)
 //
 // Writes <out>/v2/<cell>.json (stops in one TILE_DEG cell) and <out>/v2/index.json
 // (covered cells and their counts, sources). Re-run after `npm run extract`, then run tiles-upload.bat.
@@ -19,6 +19,7 @@ const { values } = parseArgs({
   options: {
     osm: { type: "string", multiple: true, default: [] },
     all: { type: "boolean", default: false },
+    merge: { type: "boolean", default: false },
     from: { type: "string" },
     out: { type: "string", default: join("..", "..", "server", ".tiles") },
   },
@@ -70,37 +71,76 @@ for (const dir of new Set(files.map((f) => dirname(f)))) {
 }
 
 const outDir = join(values.out, `v${TILE_FORMAT}`);
-// Preserve incremental R2 upload manifests across rebuilds so unchanged tiles aren't re-uploaded.
-const preservedManifests = new Map<string, string>();
-for (const name of [".r2-uploaded.json", ".r2-uploaded-local.json"]) {
+let existingIndex: TileIndex | null = null;
+if (values.merge) {
   try {
-    preservedManifests.set(name, await readFile(join(outDir, name), "utf8"));
-  } catch { /* none yet */ }
+    const parsed = JSON.parse(await readFile(join(outDir, "index.json"), "utf8")) as TileIndex;
+    if (parsed.format === TILE_FORMAT && parsed.tileDeg === TILE_DEG && parsed.cells) {
+      existingIndex = parsed;
+    }
+  } catch { /* no existing index to merge into */ }
+  await mkdir(outDir, { recursive: true });
+} else {
+  // Preserve incremental R2 upload manifests across full rebuilds so unchanged tiles aren't re-uploaded.
+  const preservedManifests = new Map<string, string>();
+  for (const name of [".r2-uploaded.json", ".r2-uploaded-local.json"]) {
+    try {
+      preservedManifests.set(name, await readFile(join(outDir, name), "utf8"));
+    } catch { /* none yet */ }
+  }
+  await rm(values.out, { recursive: true, force: true }); // older formats too
+  await mkdir(outDir, { recursive: true });
+  for (const [name, content] of preservedManifests) {
+    await writeFile(join(outDir, name), content);
+  }
 }
-await rm(values.out, { recursive: true, force: true }); // older formats too
-await mkdir(outDir, { recursive: true });
-for (const [name, content] of preservedManifests) {
-  await writeFile(join(outDir, name), content);
-}
+
 let bytes = 0;
+let biggest = 0;
+const writtenCounts = new Map<string, number>();
 for (const [c, list] of cells) {
-  list.sort((a, b) => a[2] - b[2] || a[3] - b[3]);
-  const body = JSON.stringify(list);
+  let merged = list;
+  if (existingIndex && (existingIndex.cells[c] ?? 0) > 0) {
+    try {
+      const prev = JSON.parse(await readFile(join(outDir, `${c}.json`), "utf8")) as TileRecord[];
+      const combined = new Map<string, TileRecord>();
+      for (const rec of prev) combined.set(`${rec[0]}/${rec[1]}`, rec);
+      for (const rec of list) combined.set(`${rec[0]}/${rec[1]}`, rec);
+      merged = [...combined.values()];
+    } catch { /* existing cell unreadable; overwrite */ }
+  }
+  merged.sort((a, b) => a[2] - b[2] || a[3] - b[3]);
+  const body = JSON.stringify(merged);
   bytes += body.length;
+  biggest = Math.max(biggest, body.length);
+  writtenCounts.set(c, merged.length);
   await writeFile(join(outDir, `${c}.json`), body);
 }
+
+const newSources = sources.length ? sources : files.map((f) => basename(f));
+const mergedSources = existingIndex
+  ? [...new Set([...existingIndex.sources, ...newSources])]
+  : newSources;
+const mergedCells: Record<string, number> = existingIndex ? { ...existingIndex.cells } : {};
+for (const c of covered) {
+  if (!(c in mergedCells)) mergedCells[c] = 0;
+}
+for (const [c, count] of writtenCounts) {
+  mergedCells[c] = count;
+}
+const sortedCells = Object.fromEntries(Object.entries(mergedCells).sort(([a], [b]) => a.localeCompare(b)));
+
 const index: TileIndex = {
   format: TILE_FORMAT,
   tileDeg: TILE_DEG,
   builtAt: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-  sources: sources.length ? sources : files.map((f) => basename(f)),
-  cells: Object.fromEntries([...covered].sort().map((c) => [c, cells.get(c)?.length ?? 0])),
+  sources: mergedSources,
+  cells: sortedCells,
 };
-for (const [c, list] of cells) if (!(c in index.cells)) index.cells[c] = list.length;
 await writeFile(join(outDir, "index.json"), JSON.stringify(index));
-// squares.txt and the split pieces for the Karoo are written by server/scripts/squares-list.mjs (update.bat).
-const biggest = Math.max(...[...cells.values()].map((l) => JSON.stringify(l).length));
+// squares.txt and the split pieces for the Karoo are written by server/scripts/squares-list.mjs (tiles-upload.bat).
 console.log(
-  `${byKey.size} stops in ${cells.size} tiles (${Object.keys(index.cells).length} cells covered), ` +
-    `${(bytes / 1e6).toFixed(1)} MB total, largest ${(biggest / 1024).toFixed(0)} KB → ${outDir}`,
+  `${values.merge && existingIndex ? "Merged " : ""}${byKey.size} stops into ${cells.size} tiles ` +
+    `(${Object.keys(index.cells).length} cells covered total), ` +
+    `${(bytes / 1e6).toFixed(1)} MB written, largest ${(biggest / 1024).toFixed(0)} KB → ${outDir}`,
 );
