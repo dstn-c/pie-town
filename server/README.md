@@ -202,8 +202,16 @@ cases the Karoo falls back to the full file, downloaded in ≤ 90 kB pieces (wor
 
 ## Updating the server
 
-After new server code arrives, double-click **`update.bat`**: it applies any new database
-migrations (answer `y` if asked) and deploys to the main site.
+Pushes to `main` that touch `server/` automatically test and deploy Cloudflare Pages via
+`.github/workflows/deploy-server.yml` (requires GitHub Actions secrets `CLOUDFLARE_API_TOKEN`
+with **Cloudflare Pages: Edit** + **D1: Edit** and `CLOUDFLARE_ACCOUNT_ID`). Pending D1
+migrations are **not** applied automatically on push — if a push adds a migration, the workflow
+halts cleanly until you either run `npm run migrate:remote` locally or trigger **Deploy Server**
+manually with **Apply pending D1 migrations** checked.
+
+You can also still deploy from your PC at any time by double-clicking **`update.bat`** (which
+applies any new database migrations and deploys to `main`). Stop-map tiles live in R2 and are
+updated separately via **`tiles-upload.bat`**.
 
 ## Look and feel
 

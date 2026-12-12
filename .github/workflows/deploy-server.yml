@@ -1,0 +1,102 @@
+name: Deploy Server
+
+on:
+  push:
+    branches: ["main"]
+    paths:
+      - "server/functions/**"
+      - "server/src/**"
+      - "server/public/**"
+      - "server/migrations/**"
+      - "server/wrangler.toml"
+      - "server/package.json"
+      - "server/package-lock.json"
+      - ".github/workflows/deploy-server.yml"
+  workflow_dispatch:
+    inputs:
+      apply_migrations:
+        description: "Apply pending D1 migrations to production before deploying"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  deployments: write
+
+concurrency:
+  group: deploy-server-production
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Test & deploy Cloudflare Pages
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Verify Cloudflare secrets are configured
+        shell: bash
+        run: |
+          missing=()
+          [ -z "$CLOUDFLARE_API_TOKEN" ] && missing+=("CLOUDFLARE_API_TOKEN")
+          [ -z "$CLOUDFLARE_ACCOUNT_ID" ] && missing+=("CLOUDFLARE_ACCOUNT_ID")
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "::error::Missing required Cloudflare secret(s): ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: server/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck, test, and verify browser JS
+        run: |
+          npm run typecheck
+          npm test
+          node --check public/my/my.js
+          node --check public/js/install.js
+
+      - name: Check or apply D1 migrations
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.apply_migrations }}" = "true" ]; then
+            echo "Applying pending D1 migrations to remote database pie-town..."
+            npx wrangler d1 migrations apply pie-town --remote --force
+          else
+            echo "Checking remote D1 database pie-town for unapplied migrations..."
+            if ! OUT="$(npx wrangler d1 migrations list pie-town --remote 2>&1)"; then
+              echo "$OUT"
+              echo "::error::Failed to check remote D1 migrations (verify CLOUDFLARE_API_TOKEN has Account -> D1: Edit or Read permission)."
+              exit 1
+            fi
+            echo "$OUT"
+            if ! grep -Fq "No migrations to apply!" <<< "$OUT"; then
+              echo "::error::Pending D1 migrations detected on pie-town. Halting auto-deploy so production schema is never mutated unattended. Apply them locally (npm run migrate:remote) or re-run 'Deploy Server' via Actions -> Run workflow with 'Apply pending D1 migrations' checked."
+              exit 1
+            fi
+          fi
+
+      - name: Deploy Cloudflare Pages (production)
+        run: npx wrangler pages deploy --branch main
+
+      - name: Smoke-check live site and R2 tiles
+        shell: bash
+        run: |
+          curl --fail --silent --show-error --head --retry 3 --retry-delay 2 https://pietown.bike/ > /dev/null
+          curl --fail --silent --show-error --head --retry 3 --retry-delay 2 https://pietown.bike/tiles/v2/regions.json > /dev/null
+          echo "Smoke check passed: https://pietown.bike/ and /tiles/v2/regions.json returned 200 OK."
