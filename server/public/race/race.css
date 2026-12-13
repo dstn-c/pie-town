@@ -1,6 +1,10 @@
 .race-list { list-style:none; padding:0; display:grid; gap:.75rem; }
 .race-list a { display:block; padding:1rem; border:1px solid var(--line); border-radius:.6rem; text-decoration:none; }
 .race-list b { font-size:1.15rem; }
+.route-id-bar { display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .6rem; margin:-.35rem 0 1rem; }
+.route-id-bar code, .race-list code { background:var(--sunken); border:1px solid var(--line); border-radius:var(--radius-sm); padding:.05rem .35rem; font-family:var(--font-mono); font-size:.88em; color:var(--ink); }
+.copy-btn { border:1px solid var(--control); background:var(--surface); color:var(--ink); font:inherit; font-size:.82rem; font-weight:600; padding:.12rem .55rem; border-radius:var(--radius-pill); cursor:pointer; }
+.copy-btn:hover { border-color:var(--crust); color:var(--crust); }
 .watch { margin:1.5rem 0; padding:1.25rem; }
 
 /* Interactive course map */

@@ -164,8 +164,8 @@ function showMine(routes) {
   $("mine").innerHTML = routes.length ? routes.map((r) => {
     const state = r.published_at ? `v${r.current_version} on the Karoo list${r.changed_since ? " · new changes go out within about an hour" : ""}` : "not published yet";
     return `<li data-id="${esc(r.id)}"><div><div class="t">${esc(r.name)}</div>
-      <div class="s">${r.stops} stops${r.length_mi ? ` · ${r.length_mi} mi` : ""} · ${state}${r.race_start ? ` · hours from ${esc(r.race_start)}` : ""}</div></div>
-      <div>${r.changed_since || !r.published_at ? `<button class="pt-btn pt-btn-primary" data-act="publish">Publish</button> ` : ""}<button class="pt-btn pt-btn-danger" data-act="delete">Delete</button></div></li>`;
+      <div class="s">${r.stops} stops${r.length_mi ? ` · ${r.length_mi} mi` : ""} · ${state}${r.race_start ? ` · hours from ${esc(r.race_start)}` : ""} · Route ID: <code>${esc(r.id)}</code></div></div>
+      <div>${r.published_at ? `<button class="pt-btn pt-btn-quiet" data-act="copy-id">Copy ID</button> ` : ""}${r.changed_since || !r.published_at ? `<button class="pt-btn pt-btn-primary" data-act="publish">Publish</button> ` : ""}<button class="pt-btn pt-btn-danger" data-act="delete">Delete</button></div></li>`;
   }).join("") : `<li class="dim">None yet. You don't need to add a route here unless you want it in the shared catalog.</li>`;
 }
 
@@ -188,7 +188,16 @@ $("mine").addEventListener("click", async (e) => {
   const id = b.closest("li").dataset.id;
   const name = b.closest("li").querySelector(".t").textContent;
   try {
-    if (b.dataset.act === "delete") {
+    if (b.dataset.act === "copy-id") {
+      try {
+        await navigator.clipboard.writeText(id);
+        b.textContent = "Copied";
+        setTimeout(() => { b.textContent = "Copy ID"; }, 1800);
+      } catch {
+        prompt("Copy Route ID:", id);
+      }
+      return;
+    } else if (b.dataset.act === "delete") {
       if (!confirm(`Delete "${name}"? It leaves the Karoo route list (Karoos that downloaded it keep their copy).`)) return;
       await api(`/papi/routes/${encodeURIComponent(id)}`, { method: "DELETE" });
       banner(`Deleted ${name}.`, true);

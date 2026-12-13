@@ -89,7 +89,7 @@ function listRaces(routes) {
   const list = routes.filter((r) => r.listed)
     .sort((a, b) => (a.raceStart || "9999").localeCompare(b.raceStart || "9999") || a.name.localeCompare(b.name));
   $("races").innerHTML = list.map((r) => `<li><a href="/race/?id=${encodeURIComponent(r.id)}"><b>${esc(r.name)}</b><br>
-    <span class="dim">${r.stops} stops${r.lastStopMile ? ` over ${r.lastStopMile} miles` : ""}${r.raceStart ? ` · starts ${new Date(r.raceStart).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })}` : ""}</span></a></li>`).join("")
+    <span class="dim">${r.stops} stops${r.lastStopMile ? ` over ${r.lastStopMile} miles` : ""}${r.raceStart ? ` · starts ${new Date(r.raceStart).toLocaleDateString([], { month: "long", day: "numeric", year: "numeric" })}` : ""} · ID: <code>${esc(r.id)}</code></span></a></li>`).join("")
     || `<li class="dim">No race routes yet.</li>`;
   $("pick").hidden = false;
 }
@@ -101,6 +101,17 @@ function showRace(route) {
   $("rMeta").textContent = `${file.pois.length} stops over ${Math.round(lastMile).toLocaleString()} miles` +
     (route.raceStart ? ` · starts ${new Date(route.raceStart).toLocaleString([], { dateStyle: "long", timeStyle: "short" })}` : "") +
     ` · stop data updated ${new Date(file.generatedAt).toLocaleDateString()}`;
+  $("rIdCode").textContent = route.id;
+  $("rIdBar").hidden = false;
+  $("rIdCopy").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(route.id);
+      $("rIdCopy").textContent = "Copied";
+      setTimeout(() => { $("rIdCopy").textContent = "Copy"; }, 1800);
+    } catch {
+      prompt("Copy Route ID:", route.id);
+    }
+  });
   // Default time: now, or the race start if the race hasn't started yet.
   const start = route.raceStart ? new Date(route.raceStart) : null;
   const at = start && start > new Date() ? start : new Date();

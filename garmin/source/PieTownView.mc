@@ -237,11 +237,13 @@ class PieTownView extends WatchUi.DataField {
                         fgColor, mutedColor, mutedColor
                     );
                 } else if (_lastErr.length() > 0) {
+                    var errTitle = _lastErr.equals("HTTP 404") ? "Unknown route ID" : _routeId;
+                    var errDetail = _lastErr.equals("HTTP 404") ? "See pietown.bike/race" : ("Err: " + _lastErr);
                     drawCenteredThreeLine(
                         dc, w, h,
                         "Pie Town",
-                        fitText(dc, _routeId, Graphics.FONT_XTINY, maxW),
-                        fitText(dc, "Err: " + _lastErr, Graphics.FONT_XTINY, maxW),
+                        fitText(dc, errTitle, Graphics.FONT_XTINY, maxW),
+                        fitText(dc, errDetail, Graphics.FONT_XTINY, maxW),
                         fgColor, mutedColor, errColor
                     );
                 } else {
