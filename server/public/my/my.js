@@ -779,7 +779,7 @@ async function loadFixRoutes(mine, opts = {}) {
   const seen = new Set();
   fix.routes = [
     ...mine.map((r) => ({ id: r.id, name: `${r.name} (yours)`, published: Boolean(r.published_at) })),
-    ...cat.routes.map((r) => ({ id: r.id, name: r.name, published: true })),
+    ...cat.routes.filter((r) => r.listed).map((r) => ({ id: r.id, name: r.name, published: true })),
   ].filter((r) => !seen.has(r.id) && seen.add(r.id));
   const keep = $("fixRoute").value;
   $("fixRoute").innerHTML = fix.routes.map((r) => `<option value="${esc(r.id)}">${esc(r.name)}</option>`).join("");
