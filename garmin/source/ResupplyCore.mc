@@ -232,7 +232,7 @@ module ResupplyCore {
     }
 
     function parseStopLine(line as String) as ResupplyStop? {
-        var parts = splitByPipe(line, 5);
+        var parts = splitByPipe(line, 7);
         if (parts.size() < 5) {
             return null;
         }
@@ -273,7 +273,21 @@ module ResupplyCore {
             }
         }
 
-        return new ResupplyStop(cat, false, mileVal, detourM, 0.0f, 0.0f, name, spanKind, spans);
+        var latVal = 0.0f;
+        var lonVal = 0.0f;
+        if (parts.size() >= 7) {
+            var pLat = parts[5].toFloat();
+            var pLon = parts[6].toFloat();
+            if (pLat != null && pLon != null
+                && pLat >= -90.0f && pLat <= 90.0f
+                && pLon >= -180.0f && pLon <= 180.0f
+                && !(pLat == 0.0f && pLon == 0.0f)) {
+                latVal = pLat;
+                lonVal = pLon;
+            }
+        }
+
+        return new ResupplyStop(cat, false, mileVal, detourM, latVal, lonVal, name, spanKind, spans);
     }
 
     function parseNearbyStopLine(line as String) as ResupplyStop? {
@@ -489,6 +503,144 @@ module ResupplyCore {
             return null;
         }
         return new CategorySummary(nearest, fallback);
+    }
+
+    //! GPS-aware named-route summary (used when free-riding with GPS and not actively navigating):
+    //! - If near the route (<= 3 mi from a route stop), snaps to that stop's route mile and
+    //!   guarantees distance is never less than real GPS distance.
+    //! - If off-route / far from the start (> 3 mi away), computes real GPS distance + bearing
+    //!   from the rider's actual location to the closest stop of `cat` on the route.
+    function summarizeRouteWithGps(
+        stops as Array<ResupplyStop>,
+        cat as Number,
+        myLat as Float,
+        myLon as Float,
+        speedMps as Float,
+        nowMin as Number,
+        tightMarginMin as Number
+    ) as CategorySummary? {
+        var count = stops.size();
+        var bestRouteIdx = -1;
+        var bestRouteDistM = 1.0e12f;
+        for (var i = 0; i < count; i += 1) {
+            var s = stops[i];
+            if (s.isNearby || (s.lat == 0.0f && s.lon == 0.0f)) {
+                continue;
+            }
+            var dm = approxDistMeters(myLat, myLon, s.lat, s.lon);
+            if (dm < bestRouteDistM) {
+                bestRouteDistM = dm;
+                bestRouteIdx = i;
+            }
+        }
+
+        if (bestRouteIdx < 0) {
+            return null;
+        }
+
+        // On or near the route (<= 3.0 mi): snap route mile and use max(routeDiff, gpsDist)
+        if (bestRouteDistM <= 4828.0f) {
+            var snapMile = stops[bestRouteIdx].routeMile;
+            var minMile = snapMile - 0.1f;
+            var nearest = null as StopEval?;
+            var fallback = null as StopEval?;
+
+            for (var j = 0; j < count; j += 1) {
+                var stop = stops[j];
+                if (stop.cat != cat || stop.isNearby || stop.routeMile < minMile) {
+                    continue;
+                }
+                var distMi = stop.routeMile - snapMile;
+                if (distMi < 0.0f) {
+                    distMi = 0.0f;
+                }
+                if (!(stop.lat == 0.0f && stop.lon == 0.0f)) {
+                    var gpsMi = approxDistMeters(myLat, myLon, stop.lat, stop.lon) / METERS_PER_MILE;
+                    if (gpsMi > distMi) {
+                        distMi = gpsMi;
+                    }
+                }
+                var ev = evaluateStopWithDistance(stop, distMi, "", speedMps, nowMin, tightMarginMin);
+                if (nearest == null) {
+                    nearest = ev;
+                    if (ev.state != STATE_CLOSED) {
+                        break;
+                    }
+                } else if (ev.state == STATE_OPEN || ev.state == STATE_TIGHT) {
+                    fallback = ev;
+                    break;
+                }
+            }
+            if (nearest == null) {
+                return null;
+            }
+            return new CategorySummary(nearest, fallback);
+        }
+
+        // Far from route (> 3.0 mi, e.g. at home or riding to the start): real GPS distance + bearing
+        var myLatRad = myLat * DEG_TO_RAD;
+        var cosLat = Math.cos(myLatRad).toFloat();
+        var bestIdx = -1;
+        var bestDistM = 1.0e12f;
+        var bestBearing = 0.0f;
+
+        for (var k = 0; k < count; k += 1) {
+            var st = stops[k];
+            if (st.cat != cat || st.isNearby || (st.lat == 0.0f && st.lon == 0.0f)) {
+                continue;
+            }
+            var dLatM = (st.lat - myLat) * METERS_PER_DEG_LAT;
+            var dLonM = (st.lon - myLon) * METERS_PER_DEG_LAT * cosLat;
+            var dM = Math.sqrt(dLatM * dLatM + dLonM * dLonM).toFloat();
+            if (dM < bestDistM) {
+                bestDistM = dM;
+                bestIdx = k;
+                var bDeg = Math.atan2(dLonM, dLatM).toFloat() * RAD_TO_DEG;
+                if (bDeg < 0.0f) {
+                    bDeg += 360.0f;
+                }
+                bestBearing = bDeg;
+            }
+        }
+
+        if (bestIdx < 0) {
+            return null;
+        }
+
+        var label = (bestDistM >= 25.0f) ? bearingToCardinal(bestBearing) : "";
+        var nearEv = evaluateStopWithDistance(
+            stops[bestIdx], bestDistM / METERS_PER_MILE, label, speedMps, nowMin, tightMarginMin
+        );
+        var fbEv = null as StopEval?;
+        if (nearEv.state == STATE_CLOSED) {
+            var fbBestDistM = 1.0e12f;
+            for (var m = 0; m < count; m += 1) {
+                if (m == bestIdx) {
+                    continue;
+                }
+                var st2 = stops[m];
+                if (st2.cat != cat || st2.isNearby || (st2.lat == 0.0f && st2.lon == 0.0f)) {
+                    continue;
+                }
+                var dLat2 = (st2.lat - myLat) * METERS_PER_DEG_LAT;
+                var dLon2 = (st2.lon - myLon) * METERS_PER_DEG_LAT * cosLat;
+                var dM2 = Math.sqrt(dLat2 * dLat2 + dLon2 * dLon2).toFloat();
+                if (dM2 < fbBestDistM) {
+                    var bDeg2 = Math.atan2(dLon2, dLat2).toFloat() * RAD_TO_DEG;
+                    if (bDeg2 < 0.0f) {
+                        bDeg2 += 360.0f;
+                    }
+                    var cand = evaluateStopWithDistance(
+                        st2, dM2 / METERS_PER_MILE, bearingToCardinal(bDeg2), speedMps, nowMin, tightMarginMin
+                    );
+                    if (cand.state == STATE_OPEN || cand.state == STATE_TIGHT) {
+                        fbBestDistM = dM2;
+                        fbEv = cand;
+                    }
+                }
+            }
+        }
+        return new CategorySummary(nearEv, fbEv);
     }
 
     //! Find nearest v2 GPS-nearby stop of `cat` using fast flat-earth equirectangular math.

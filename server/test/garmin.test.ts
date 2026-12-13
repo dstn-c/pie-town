@@ -284,3 +284,28 @@ test("GET /garmin/<routeId> returns 404 plain text for invalid or unpublished ro
   assert.equal(missing.headers.get("content-type"), "text/plain; charset=utf-8");
   assert.equal(await missing.text(), "Not found");
 });
+
+test("formatGarminFeed supports GPS lat/lon snapping and optional coords=1", () => {
+  const doc = sampleDoc([
+    { id: "p1", name: "Start Cafe", category: "food", routeMile: 1.7, lat: 40.6253, lon: -105.1342, detourM: 50, open: null },
+    { id: "p2", name: "Mid Store", category: "food", routeMile: 56.6, lat: 40.7311, lon: -106.2836, detourM: 60, open: null },
+    { id: "p3", name: "End Diner", category: "food", routeMile: 126.8, lat: 40.485, lon: -106.8317, detourM: 20, open: null },
+  ]);
+
+  // Rider is near Mid Store (mile 56.6) with no explicit fromMile -> server snaps to 56.1 and appends lat/lon
+  const snapped = formatGarminFeed(doc, { lat: 40.73, lon: -106.28, includeCoords: true, nowMin: NOW_IN_WIN }).split("\n");
+  assert.equal(snapped.length, 3);
+  assert.equal(snapped[1], "F|56.6|60|Mid Store|U|40.7311|-106.2836");
+  assert.equal(snapped[2], "F|126.8|20|End Diner|U|40.4850|-106.8317");
+
+  // Rider is far away (>25 mi) -> keeps fromMile=0 but includes coordinates so device shows real GPS distance
+  const farAway = formatGarminFeed(doc, { lat: 39.74, lon: -104.99, includeCoords: true, nowMin: NOW_IN_WIN }).split("\n");
+  assert.equal(farAway.length, 4);
+  assert.equal(farAway[1], "F|1.7|50|Start Cafe|U|40.6253|-105.1342");
+
+  // Query parser reads lat/lon/coords cleanly
+  const q = parseGarminQuery(new URLSearchParams("lat=40.73&lon=-106.28&coords=1&cat=FW"));
+  assert.equal(q.lat, 40.73);
+  assert.equal(q.lon, -106.28);
+  assert.equal(q.includeCoords, true);
+});

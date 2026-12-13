@@ -37,6 +37,7 @@ class PieTownView extends WatchUi.DataField {
     // Live ride state (route-mile mode)
     private var _currentMile as Float = 0.0f;
     private var _lastSavedMile as Float = -10.0f;
+    private var _hasNavDist as Boolean = false;
     private var _emaSpeedMps as Float = 0.0f;
     private var _hasMovingEma as Boolean = false;
 
@@ -96,47 +97,52 @@ class PieTownView extends WatchUi.DataField {
             }
         }
 
-        if (_isAutoMode) {
-            var loc = info.currentLocation;
-            if (loc != null) {
-                var deg = loc.toDegrees();
-                if (deg.size() >= 2) {
-                    var lat = deg[0].toFloat();
-                    var lon = deg[1].toFloat();
-                    if (isValidLatLon(lat, lon)) {
-                        _lat = lat;
-                        _lon = lon;
-                        _hasGpsPos = true;
+        // Always track live GPS position in both auto-nearby and named-route modes.
+        var loc = info.currentLocation;
+        if (loc != null) {
+            var deg = loc.toDegrees();
+            if (deg.size() >= 2) {
+                var lat = deg[0].toFloat();
+                var lon = deg[1].toFloat();
+                if (isValidLatLon(lat, lon)) {
+                    _lat = lat;
+                    _lon = lon;
+                    _hasGpsPos = true;
 
-                        if (isMoving && info.currentHeading != null) {
-                            var hdgRad = info.currentHeading as Float;
-                            var hdgDeg = Math.round(hdgRad * ResupplyCore.RAD_TO_DEG).toNumber() % 360;
-                            if (hdgDeg < 0) {
-                                hdgDeg += 360;
-                            }
-                            _headingDeg = hdgDeg;
+                    if (isMoving && info.currentHeading != null) {
+                        var hdgRad = info.currentHeading as Float;
+                        var hdgDeg = Math.round(hdgRad * ResupplyCore.RAD_TO_DEG).toNumber() % 360;
+                        if (hdgDeg < 0) {
+                            hdgDeg += 360;
                         }
+                        _headingDeg = hdgDeg;
+                    }
 
-                        var firstFix = !_hadGpsFix;
-                        _hadGpsFix = true;
+                    var firstFix = !_hadGpsFix;
+                    _hadGpsFix = true;
 
-                        var movedFar = !_hasSavedPos
-                            || ResupplyCore.approxDistMeters(_lat, _lon, _lastSavedLat, _lastSavedLon) >= GPS_PERSIST_DIST_M;
+                    var movedFar = !_hasSavedPos
+                        || ResupplyCore.approxDistMeters(_lat, _lon, _lastSavedLat, _lastSavedLon) >= GPS_PERSIST_DIST_M;
 
-                        if (firstFix || movedFar) {
-                            persistGpsPosition();
-                            if (_lastErr.equals("NO_GPS")) {
-                                _lastErr = "";
-                                Storage.deleteValue("lastErr");
-                            }
+                    if (firstFix || movedFar) {
+                        persistGpsPosition();
+                        if (_lastErr.equals("NO_GPS")) {
+                            _lastErr = "";
+                            Storage.deleteValue("lastErr");
+                        }
+                        if (_isAutoMode) {
                             if (!_hasMatchingFeed || movedFar) {
                                 triggerSyncSoon();
                             }
+                        } else if (firstFix && !_hasNavDist) {
+                            triggerSyncSoon();
                         }
                     }
                 }
             }
-        } else {
+        }
+
+        if (!_isAutoMode) {
             var totalMile = (_routeLengthOverrideMi > 0.0f) ? _routeLengthOverrideMi : _feedLastMile;
 
             var distToDest = null as Float?;
@@ -145,14 +151,18 @@ class PieTownView extends WatchUi.DataField {
             }
 
             if (distToDest != null && totalMile > 0.0f) {
+                _hasNavDist = true;
                 var remMi = distToDest / ResupplyCore.METERS_PER_MILE;
                 var mile = totalMile - remMi;
                 _currentMile = (mile > 0.0f) ? mile : 0.0f;
                 maybePersistMile();
-            } else if (info.elapsedDistance != null) {
-                var mile = (info.elapsedDistance as Float) / ResupplyCore.METERS_PER_MILE;
-                _currentMile = (mile > 0.0f) ? mile : 0.0f;
-                maybePersistMile();
+            } else {
+                _hasNavDist = false;
+                if (info.elapsedDistance != null) {
+                    var mile = (info.elapsedDistance as Float) / ResupplyCore.METERS_PER_MILE;
+                    _currentMile = (mile > 0.0f) ? mile : 0.0f;
+                    maybePersistMile();
+                }
             }
         }
 
@@ -644,6 +654,19 @@ class PieTownView extends WatchUi.DataField {
             );
             _waterSummary = ResupplyCore.computeNearbySummary(
                 _stops, ResupplyCore.CAT_WATER, nowMin, _lat, _lon, _headingDeg, speedMps, _tightMarginMin
+            );
+        } else if (!_hasNavDist && _hasGpsPos) {
+            var foodGps = ResupplyCore.summarizeRouteWithGps(
+                _stops, ResupplyCore.CAT_FOOD, _lat, _lon, speedMps, nowMin, _tightMarginMin
+            );
+            var waterGps = ResupplyCore.summarizeRouteWithGps(
+                _stops, ResupplyCore.CAT_WATER, _lat, _lon, speedMps, nowMin, _tightMarginMin
+            );
+            _foodSummary = (foodGps != null) ? foodGps : ResupplyCore.summarize(
+                _stops, ResupplyCore.CAT_FOOD, _currentMile, speedMps, nowMin, _tightMarginMin
+            );
+            _waterSummary = (waterGps != null) ? waterGps : ResupplyCore.summarize(
+                _stops, ResupplyCore.CAT_WATER, _currentMile, speedMps, nowMin, _tightMarginMin
             );
         } else {
             _foodSummary = ResupplyCore.summarize(

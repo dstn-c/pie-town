@@ -64,8 +64,18 @@ class PieTownBg extends System.ServiceDelegate {
             }
 
             url = "https://pietown.bike/garmin/" + routeId
-                + "?from=" + fromMile.format("%.1f")
-                + "&limit=20&cat=FW";
+                + "?limit=16&cat=FW&coords=1";
+            if (fromMile > 0.0f) {
+                url = url + "&from=" + fromMile.format("%.1f");
+            }
+            var rLat = readStoredFloat("lastLat");
+            var rLon = readStoredFloat("lastLon");
+            if (rLat != null && rLon != null
+                && rLat >= -90.0f && rLat <= 90.0f
+                && rLon >= -180.0f && rLon <= 180.0f
+                && !(rLat == 0.0f && rLon == 0.0f)) {
+                url = url + "&lat=" + rLat.format("%.2f") + "&lon=" + rLon.format("%.2f");
+            }
         }
 
         var options = {
