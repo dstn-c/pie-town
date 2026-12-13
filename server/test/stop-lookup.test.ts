@@ -190,7 +190,7 @@ test("suggest creates baseline D1 row from tile for un-imported osm:* stops", as
   const { ASSETS } = mockAssets();
   const env = { DB: d1, ASSETS };
 
-  // Untrusted rider submits hours on un-imported store -> baseline inserted ('tile') + pending suggestion.
+  // Untrusted rider submits clean missing hours on un-imported store -> baseline inserted ('tile') + auto-moderated.
   const r1 = await callSuggest(env, user(1, 0), `?id=${encodeURIComponent("osm:node/13")}`, {
     hours: "Mo-Su 08:00-19:00",
     source: "phone_call",
@@ -199,12 +199,23 @@ test("suggest creates baseline D1 row from tile for un-imported osm:* stops", as
     lon: -105.1,
   });
   assert.equal(r1.status, 200);
-  assert.equal(r1.body.result, "pending");
+  assert.equal(r1.body.result, "applied");
+  assert.equal(r1.body.reason, "automod");
 
   const stored1 = db.prepare("SELECT * FROM stops WHERE id = 'osm:node/13'").get() as any;
   assert.equal(stored1.name, "Trail Store");
-  assert.equal(stored1.updated_by, "tile");
-  assert.equal(stored1.hours, null);
+  assert.equal(stored1.hours, "Mo-Su 08:00-19:00");
+
+  // High-risk closure on un-imported stop still stays pending for a moderator.
+  const rClose = await callSuggest(env, user(1, 0), `?id=${encodeURIComponent("osm:way/12#lodging")}`, {
+    closed: true,
+    lat: 40.59,
+    lon: -105.09,
+  });
+  assert.equal(rClose.status, 200);
+  assert.equal(rClose.body.result, "pending");
+  const storedCamp = db.prepare("SELECT * FROM stops WHERE id = 'osm:way/12#lodging'").get() as any;
+  assert.equal(storedCamp.closed, 0);
 
   // Trusted rider submits hours on un-imported cafe -> baseline inserted ('tile'), then immediately applied.
   const r2 = await callSuggest(env, user(2, 1), `?id=${encodeURIComponent("osm:node/11#p2")}`, {

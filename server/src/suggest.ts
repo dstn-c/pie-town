@@ -3,6 +3,7 @@
 //   - a second rider independently suggests the same thing, or
 //   - a moderator approves it on the admin page.
 // Otherwise it waits. Every applied change is in the stop's history and can be reverted.
+import { evaluateAutomod, maybeAutoTrust } from "./automod.ts";
 import { holdFor, holdMessage, isSafetyEdit } from "./races.ts";
 import type { Env } from "./env.ts";
 import { sha256Hex, type StopRow } from "./publish.ts";
@@ -86,11 +87,21 @@ export async function suggest(env: Env, user: Rider, stop: StopRow, body: Record
        ORDER BY g.id LIMIT 1`,
     ).bind(stop.id, fp, user.id, oldEnough).first<{ id: number }>();
     if (other) { reason = "agreement"; partner = other.id; }
+    else {
+      const verdict = await evaluateAutomod(env, user.id, stop, r.next, now);
+      if (verdict.allow) reason = "automod";
+    }
   }
   if (!reason) return { status: 200, result: "pending" as const, id };
 
-  const applied = await applyEdit(env, stop, r.next, riderLabel(user) + (reason === "agreement" ? ", confirmed by a second rider" : ""), { suggestionId: id });
+  const suffix = reason === "agreement"
+    ? ", confirmed by a second rider"
+    : reason === "automod"
+      ? " (auto-moderated)"
+      : "";
+  const applied = await applyEdit(env, stop, r.next, riderLabel(user) + suffix, { suggestionId: id });
   await env.DB.prepare(`UPDATE suggestions SET status = 'applied', decided_at = ?, decided_by = ? WHERE id IN (?, ?)`).bind(at, reason, id, partner ?? id).run();
+  await maybeAutoTrust(env, user.id, now);
   return { status: 200, result: "applied" as const, reason, id, stop: applied.stop };
 }
 
@@ -117,5 +128,6 @@ export async function decide(env: Env, id: number, action: "approve" | "reject",
   // Other riders' pending suggestions with the same content are settled too.
   await env.DB.prepare(`UPDATE suggestions SET status = 'applied', decided_at = ?, decided_by = ? WHERE id = ? OR (stop_id = ? AND status = 'pending' AND fingerprint = (SELECT fingerprint FROM suggestions WHERE id = ?))`)
     .bind(at, by, id, s.stop_id, id).run();
+  await maybeAutoTrust(env, s.user_id);
   return { status: 200, result: "applied" as const, changed: applied.changed };
 }

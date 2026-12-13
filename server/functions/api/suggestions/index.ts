@@ -15,9 +15,10 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
       u.id AS user_id, u.tag AS user_name, u.provider AS user_provider, u.trusted, u.blocked,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'applied') AS user_applied,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'rejected') AS user_rejected,
-      (SELECT GROUP_CONCAT(DISTINCT rs.route_id) FROM route_stops rs WHERE rs.stop_id = g.stop_id) AS routes
+      (SELECT GROUP_CONCAT(DISTINCT rs.route_id) FROM route_stops rs WHERE rs.stop_id = g.stop_id) AS routes,
+      (SELECT MAX(c.seq) FROM changes c WHERE c.suggestion_id = g.id AND c.reverted_by IS NULL) AS change_seq
     FROM suggestions g JOIN stops s ON s.id = g.stop_id LEFT JOIN users u ON u.id = g.user_id
-    WHERE ${autoOnly ? "g.status = 'applied' AND g.decided_by IN ('trusted', 'agreement') AND g.decided_at > ?" : "g.status = ?"}
+    WHERE ${autoOnly ? "g.status = 'applied' AND g.decided_by IN ('trusted', 'agreement', 'automod') AND g.decided_at > ?" : "g.status = ?"}
     ORDER BY g.id ${status === "pending" ? "ASC" : "DESC"} LIMIT 200`).bind(autoOnly ? since : status).all();
   return json({ suggestions: results });
 };

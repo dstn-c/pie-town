@@ -39,11 +39,15 @@
   </dialog>
 
   <dialog id="sugDlg" class="dlg wide">
-    <div class="editor-head"><h2>Riders' suggestions</h2><button type="button" id="sugClose" class="ghost" aria-label="Close">✕</button></div>
-    <p class="dim">Applied automatically when the rider is trusted or a second rider suggests the same thing. Everything applied can be undone from the stop's history.</p>
+    <div class="editor-head">
+      <h2>Riders' suggestions</h2>
+      <label class="auto"><input id="autoMod" type="checkbox" checked> Auto-mod</label>
+      <button type="button" id="sugClose" class="ghost" aria-label="Close">✕</button>
+    </div>
+    <p class="dim">Clean additive fixes (missing hours, phone, short notes), trusted riders, and two-rider agreements apply automatically unless paused. Closures, deletions, spam, and recently verified overwrites wait here.</p>
     <ul id="sugList" class="sugs"></ul>
     <h3 class="sugs-h">Applied without a moderator, last 7 days</h3>
-    <p class="dim">A trusted rider's fixes, and fixes two riders agreed on. Undo any of them from the stop's history.</p>
+    <p class="dim">Auto-moderated fixes, trusted riders, and two-rider agreements. Click Undo to revert any change.</p>
     <ul id="autoList" class="sugs"></ul>
   </dialog>
 
@@ -117,7 +121,7 @@
     </aside>
   </main>
   <footer class="dim attribution">Stop data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Edits made here are shared under the same license.</footer>
-  <script src="admin.js?v=3"></script>
+  <script src="admin.js?v=4"></script>
   <script type="module" src="add-route.js"></script>
 </body>
 </html>

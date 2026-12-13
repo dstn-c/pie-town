@@ -42,6 +42,8 @@ test("auto-publish never publishes a rider's route for the first time", async ()
 test("two riders agreeing applies a fix only between accounts 3+ days old, and never closes a stop", async () => {
   const { db, d1 } = testDb();
   const env = { DB: d1 } as any;
+  // Pause auto-mod so this test isolates the two-rider agreement rule directly.
+  db.exec(`UPDATE site_settings SET value = '0' WHERE key = 'automod_enabled';`);
   db.exec(`INSERT INTO stops (id, name, category, lat, lon, tz, closed, updated_at) VALUES ('osm:node/1', 'Store', 'food', 40, -105, 'America/Denver', 0, 'x');`);
   const old = "2026-01-01T00:00:00Z", fresh = new Date().toISOString();
   const users = [[1, old], [2, old], [3, fresh], [4, fresh]] as const;

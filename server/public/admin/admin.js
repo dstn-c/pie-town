@@ -287,17 +287,42 @@ async function loadAuto() {
   $("autoList").innerHTML = suggestions.length ? suggestions.map((g) => {
     const f = JSON.parse(g.fields);
     const diff = Object.keys(f).filter((k) => ["hours", "notes", "phone", "closed"].includes(k)).map((k) => `${FIELD_LABEL[k]}: <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
-    const how = g.decided_by === "agreement" ? "two riders agreed" : "trusted rider";
+    const how = g.decided_by === "agreement" ? "two riders agreed" : g.decided_by === "automod" ? "auto-moderated" : "trusted rider";
     const who = g.user_provider === "system"
       ? `Automated website import (${esc(g.user_name || "Pie Town Bot")})`
       : `${esc(g.user_name || "deleted rider account")}${g.user_id ? ` (#${g.user_id})` : ""}`;
+    const undo = g.change_seq ? ` <button type="button" class="ghost" data-undo="${g.change_seq}">Undo</button>` : "";
     return `<li><div><b>${esc(g.stop_name)}</b> <span class="dim">${esc(g.category)} · ${esc(g.routes || "")}</span></div>
       <div class="diff">${diff}</div>
-      <div class="dim">${who} · ${how} · ${new Date(g.created_at).toLocaleString()}</div></li>`;
+      <div class="dim">${who} · ${how} · ${new Date(g.created_at).toLocaleString()}${undo}</div></li>`;
   }).join("") : `<li class="dim">None.</li>`;
 }
+async function loadAutomodSetting() {
+  try {
+    const r = await api("/api/settings");
+    $("autoMod").checked = !!r.automodEnabled;
+  } catch {}
+}
+$("autoMod").addEventListener("change", async (e) => {
+  const on = e.target.checked;
+  try {
+    await api("/api/settings", { method: "PATCH", body: JSON.stringify({ automodEnabled: on }) });
+    banner(on ? "Auto-moderator enabled for low-risk rider fixes." : "Auto-moderator paused — new untrusted fixes will wait in Suggestions.", true);
+  } catch (x) { e.target.checked = !on; banner(x.message); }
+});
+$("autoList").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-undo]");
+  if (!b) return;
+  try {
+    await api("/api/changes/revert", { method: "POST", body: JSON.stringify({ seq: Number(b.dataset.undo) }) });
+    await loadAuto();
+    if (state.route) await loadRoute(state.route.id);
+    banner("Auto-applied change undone.", true);
+  } catch (x) { alert(x.message); }
+});
 $("sugBtn").addEventListener("click", async () => {
   $("sugDlg").showModal();
+  loadAutomodSetting();
   await loadSuggestions().catch((e) => { $("sugList").innerHTML = `<li>${esc(e.message)}</li>`; });
   await loadAuto().catch((e) => { $("autoList").innerHTML = `<li>${esc(e.message)}</li>`; });
 });
