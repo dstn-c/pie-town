@@ -34,6 +34,7 @@ export function parseFixesPayload(raw: unknown): StopFix[] {
       hoursSource: typeof r.hoursSource === "string" ? r.hoursSource : null,
       hoursVerifiedAt: typeof r.hoursVerifiedAt === "string" ? r.hoursVerifiedAt : null,
       notes: typeof r.notes === "string" ? r.notes : null,
+      phone: typeof r.phone === "string" ? r.phone : r.phone === null ? null : undefined,
       closed: r.closed === true,
       updatedAt: typeof r.updatedAt === "string" ? r.updatedAt : undefined,
     });
@@ -92,7 +93,11 @@ export function applyFixes(
             notes: f.notes,
             lastStatus: null,
           },
-          preserved,
+          {
+            phone: f.phone !== undefined ? f.phone : (preserved?.phone ?? null),
+            website: preserved?.website ?? null,
+            town: preserved?.town ?? null,
+          },
         ),
       );
     });

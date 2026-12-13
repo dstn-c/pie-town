@@ -354,6 +354,7 @@ test("GET /gpx/<routeId> and /gpx/<routeId>.gpx serve latest GPX with headers, t
         detourM: 45,
         hours: "Mo-Su 05:00-23:00",
         hoursVerifiedAt: "2026-05-01",
+        phone: "+1 620-555-0199",
         notes: "24h pumps",
       },
       {
@@ -389,6 +390,7 @@ test("GET /gpx/<routeId> and /gpx/<routeId>.gpx serve latest GPX with headers, t
   const bodyWithExt = await resWithExt.text();
   assert.ok(bodyWithExt.includes("<name>Unbound XL 2026</name>"));
   assert.ok(bodyWithExt.includes("<name>Casey&apos;s (5a-11p)</name>"));
+  assert.ok(bodyWithExt.includes("Tel: +1 620-555-0199"));
   assert.ok(bodyWithExt.includes("<name>Prairie Inn</name>"));
   assert.ok(!bodyWithExt.includes("Old Stop"));
   assert.ok(bodyWithExt.includes("<trk>"));

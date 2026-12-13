@@ -18,6 +18,16 @@ import {
 
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+function telHref(phone) {
+  if (!phone || typeof phone !== "string") return null;
+  const clean = phone.replace(/[^\d+]/g, "");
+  return /\d{7,}/.test(clean) ? `tel:${clean}` : null;
+}
+function phoneHtml(phone) {
+  if (!phone) return "";
+  const href = telHref(phone);
+  return href ? `<a class="tel-link" href="${href}">${esc(phone)}</a>` : esc(phone);
+}
 const LABEL = { open: "OPEN", closed: "CLOSED", unknown: "?" };
 const KIND = { food: "Food", water: "Water", lodging: "Lodging", bike: "Bike" };
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -175,8 +185,14 @@ function renderAllLive() {
 }
 
 function stopLine(p, extra = "") {
-  const sub = [KIND[p.category] ?? p.category, `mile ${mi(p.routeMile).replace(" mi", "")}`, p.detourM > 150 ? `${mi(p.detourM / 1609.344)} off route` : "", p.hours ? esc(p.hours) : "no hours known", p.notes ? esc(p.notes) : ""]
-    .filter(Boolean).join(" · ");
+  const sub = [
+    KIND[p.category] ?? p.category,
+    `mile ${mi(p.routeMile).replace(" mi", "")}`,
+    p.detourM > 150 ? `${mi(p.detourM / 1609.344)} off route` : "",
+    p.hours ? esc(p.hours) : "no hours known",
+    p.phone ? phoneHtml(p.phone) : "",
+    p.notes ? esc(p.notes) : "",
+  ].filter(Boolean).join(" · ");
   return `<span class="name">${esc(p.name)}</span>${extra}<div class="sub">${sub}</div>`;
 }
 
@@ -518,7 +534,7 @@ function renderMapHint(selectedInfo, aheadRows, mile) {
     const statusText = selectedInfo.passed
       ? `passed (${mi(mile - p.routeMile)} back)`
       : `${LABEL[selectedInfo.status]} at ${fmt(selectedInfo.eta, tz)}`;
-    hint.innerHTML = `<span><b>${esc(p.name)}</b> · ${KIND[p.category] ?? p.category} · mi ${fmtMileNum(p.routeMile)} · ${esc(statusText)}${p.hours ? ` · ${esc(p.hours)}` : ""}</span>` +
+    hint.innerHTML = `<span><b>${esc(p.name)}</b> · ${KIND[p.category] ?? p.category} · mi ${fmtMileNum(p.routeMile)} · ${esc(statusText)}${p.hours ? ` · ${esc(p.hours)}` : ""}${p.phone ? ` · ${phoneHtml(p.phone)}` : ""}</span>` +
       `<button type="button" class="jump-btn" id="mapJumpStop">Set rider here</button>`;
     $("mapJumpStop")?.addEventListener("click", () => {
       selectedStopId = null;
@@ -553,7 +569,7 @@ function renderGaps() {
 
 function renderAll(q) {
   $("all").innerHTML = sections(file, 100).map((s) => {
-    const pois = q ? s.pois.filter((p) => `${p.name} ${p.notes ?? ""}`.toLowerCase().includes(q)) : s.pois;
+    const pois = q ? s.pois.filter((p) => `${p.name} ${p.notes ?? ""} ${p.phone ?? ""}`.toLowerCase().includes(q)) : s.pois;
     if (!pois.length) return "";
     return `<details class="sec"${q ? " open" : ""}><summary>Miles ${s.from}–${s.to} · ${pois.length} stops</summary><ol class="stops">${pois.map((p) => {
       return `<li><div class="when">mi ${Math.round(p.routeMile)}</div><div class="what">${stopLine(p)}</div></li>`;

@@ -7,8 +7,23 @@ import { checkHours } from "./hours.ts";
 import type { StopRow } from "./publish.ts";
 
 export const SOURCES = new Set(["osm", "phone_call", "rider_report", "community_sheet"]);
-export type EditFields = Partial<Pick<StopRow, "name" | "hours" | "hours_source" | "hours_verified_at" | "notes" | "closed">>;
+export type EditFields = Partial<Pick<StopRow, "name" | "hours" | "hours_source" | "hours_verified_at" | "notes" | "phone" | "closed">>;
 export type EditError = { error: string; suggestion?: string | null };
+
+const PHONE_RE = /^[+\d\s().\-\/#,]+(?:\s*(?:ext\.?|x)\s*\d{1,6})?$/i;
+
+/** Validates and normalizes an optional stop phone number (empty → null, or error string). */
+export function normalizePhone(raw: string | null): { value: string | null } | { error: string } {
+  if (raw === null) return { value: null };
+  const cleaned = raw.trim().replace(/\s+/g, " ");
+  if (!cleaned) return { value: null };
+  if (cleaned.length > 40) return { error: "phone: 40 characters at most" };
+  const digits = cleaned.replace(/\D/g, "");
+  if (!PHONE_RE.test(cleaned) || digits.length < 7 || digits.length > 20) {
+    return { error: "phone: enter a valid phone number (at least 7 digits)" };
+  }
+  return { value: cleaned };
+}
 
 /** Body (API field names) → validated column values, or an error. Hours are normalized. */
 export function validateEdit(stop: StopRow, body: Record<string, unknown>): { next: EditFields } | EditError {
@@ -41,6 +56,13 @@ export function validateEdit(stop: StopRow, body: Record<string, unknown>): { ne
     if (n === undefined) return { error: "notes must be a string or null" };
     if (n && n.length > 500) return { error: "notes: 500 characters at most" };
     next.notes = n || null;
+  }
+  if ("phone" in body) {
+    const p = str(body.phone);
+    if (p === undefined) return { error: "phone must be a string or null" };
+    const norm = normalizePhone(p);
+    if ("error" in norm) return norm;
+    next.phone = norm.value;
   }
   if ("name" in body) {
     const n = str(body.name);

@@ -140,6 +140,13 @@ test("lookup returns D1 stop, pending status for user only, and optional tile ta
   assert.equal(r2.status, 200);
   assert.equal(r2.body.inDb, true);
   assert.equal(r2.body.phone, null);
+
+  // D1 stored phone takes precedence over the OSM tile phone tag.
+  db.exec(`UPDATE stops SET phone = '+1-575-772-2700' WHERE id = 'osm:node/11';`);
+  const r3 = await callLookup({ DB: d1, ASSETS }, 1, "?id=osm%3Anode%2F11");
+  assert.equal(r3.status, 200);
+  assert.equal(r3.body.stop.phone, "+1-575-772-2700");
+  assert.equal(r3.body.phone, "+1-575-772-2700");
 });
 
 test("lookup verifies un-imported osm:* stop from tile and extracts contact tags", async () => {

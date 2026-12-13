@@ -6,7 +6,7 @@ import { buildFragment, entryFromFragment, windowOf } from "./fragments.ts";
 export interface StopRow {
   id: string; name: string; category: string; lat: number; lon: number; tz: string;
   hours: string | null; hours_source: string | null; hours_verified_at: string | null;
-  notes: string | null; closed: number; updated_at: string; updated_by: string | null;
+  notes: string | null; phone: string | null; closed: number; updated_at: string; updated_by: string | null;
 }
 export interface RouteStopRow extends StopRow { poi_id: string; route_mile: number; detour_m: number }
 export interface RouteRow { id: string; name: string | null; race_start: string | null; race_days: number; current_version: number; changed_since: number }

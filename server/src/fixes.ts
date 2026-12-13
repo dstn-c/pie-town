@@ -32,7 +32,7 @@ export function bboxOf(cells: string[]): [number, number, number, number] {
 
 /** Stops people changed, or that aren't from OpenStreetMap. One indexed scan of the changes table. */
 export const FIXES_SQL = `
-SELECT id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, closed, updated_at
+SELECT id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, phone, closed, updated_at
 FROM stops s
 WHERE lat >= ?1 AND lat < ?2 AND lon >= ?3 AND lon < ?4
   AND (id NOT LIKE 'osm:%' OR EXISTS (SELECT 1 FROM changes c WHERE c.stop_id = s.id))`;
@@ -40,7 +40,7 @@ WHERE lat >= ?1 AND lat < ?2 AND lon >= ?3 AND lon < ?4
 export interface FixRow {
   id: string; name: string; category: string; lat: number; lon: number; tz: string;
   hours: string | null; hours_source: string | null; hours_verified_at: string | null;
-  notes: string | null; closed: number; updated_at: string;
+  notes: string | null; phone: string | null; closed: number; updated_at: string;
 }
 
 /** The compact form the Karoo reads. */
@@ -48,6 +48,6 @@ export function fixJson(r: FixRow) {
   return {
     id: r.id, name: r.name, category: r.category, lat: r.lat, lon: r.lon, tz: r.tz,
     hours: r.hours, hoursSource: r.hours_source, hoursVerifiedAt: r.hours_verified_at,
-    notes: r.notes, closed: r.closed === 1, updatedAt: r.updated_at,
+    notes: r.notes, phone: r.phone, closed: r.closed === 1, updatedAt: r.updated_at,
   };
 }

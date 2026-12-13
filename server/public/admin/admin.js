@@ -61,14 +61,14 @@ function render() {
   const rows = uniqueStops().filter((s) =>
     (!cat || s.category === cat) &&
     (!missing || (!s.hours && s.category !== "water" && !s.closed)) &&
-    (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
+    (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q) || (s.phone || "").toLowerCase().includes(q)));
   $("count").textContent = `${rows.length} shown`;
   $("list").innerHTML = rows.map((s) => `
     <li data-id="${esc(s.id)}" class="${state.selected === s.id ? "sel" : ""}">
       <span class="mile">mi ${s.route_mile.toFixed(1)}</span>
       <span class="name">${esc(s.name)}</span>
       <span class="tag ${s.closed ? "closed" : esc(s.category)}">${s.closed ? "closed" : esc(s.category)}</span>
-      <span class="hours">${s.hours ? esc(s.hours) : "<i>no hours</i>"}${s.notes ? " · " + esc(s.notes) : ""}</span>
+      <span class="hours">${s.hours ? esc(s.hours) : "<i>no hours</i>"}${!s.hours && s.phone ? " · " + esc(s.phone) : ""}${s.notes ? " · " + esc(s.notes) : ""}</span>
     </li>`).join("");
 }
 
@@ -109,6 +109,18 @@ async function preview() {
   } catch (e) { p.textContent = e.message; p.className = "preview err"; }
 }
 
+function updateCallLink(phone) {
+  const el = $("eCall");
+  el.replaceChildren();
+  if (!phone) return;
+  const tel = String(phone).replace(/[^\d+]/g, "");
+  if (!/\d{7,}/.test(tel)) return;
+  const a = document.createElement("a");
+  a.href = `tel:${tel}`;
+  a.textContent = "Call";
+  el.append(document.createTextNode("("), a, document.createTextNode(")"));
+}
+
 async function openEditor(id, keepMessage = false) {
   state.selected = id;
   render();
@@ -123,6 +135,8 @@ async function openEditor(id, keepMessage = false) {
   $("fSource").value = stop.hours_source || "";
   $("fVerified").value = stop.hours_verified_at || "";
   $("fNotes").value = stop.notes || "";
+  $("fPhone").value = stop.phone || "";
+  updateCallLink(stop.phone);
   $("fClosed").checked = !!stop.closed;
   if (!keepMessage) $("saveMsg").textContent = stop.updated_by && stop.updated_by !== "seed" ? `Last edit ${new Date(stop.updated_at).toLocaleString()} by ${stop.updated_by}` : "";
   $("history").innerHTML = changes.length
@@ -141,6 +155,7 @@ async function save(ev) {
     hoursSource: $("fSource").value || null,
     hoursVerifiedAt: $("fVerified").value || null,
     notes: $("fNotes").value.trim() || null,
+    phone: $("fPhone").value.trim() || null,
     closed: $("fClosed").checked,
   };
   // Hours typed with no source chosen: let the server default it (phone call).
@@ -196,6 +211,7 @@ for (const id of ["search", "category", "missing"]) $(id).addEventListener("inpu
 $("list").addEventListener("click", (e) => { const li = e.target.closest("li[data-id]"); if (li) openEditor(li.dataset.id).catch((x) => banner(x.message)); });
 $("eClose").addEventListener("click", () => { $("editor").hidden = true; state.selected = null; render(); });
 $("fHours").addEventListener("input", schedulePreview);
+$("fPhone").addEventListener("input", () => updateCallLink($("fPhone").value));
 $("today").addEventListener("click", () => { $("fVerified").value = new Date().toLocaleDateString("en-CA"); });
 $("form").addEventListener("submit", save);
 $("publish").addEventListener("click", publish);
@@ -235,7 +251,7 @@ $("history").addEventListener("click", async (e) => {
 });
 
 // --- riders' suggestions --------------------------------------------------------
-const FIELD_LABEL = { hours: "Hours", notes: "Notes", closed: "Closed", hours_source: "Source", hours_verified_at: "Verified", name: "Name" };
+const FIELD_LABEL = { hours: "Hours", notes: "Notes", phone: "Phone", closed: "Closed", hours_source: "Source", hours_verified_at: "Verified", name: "Name" };
 const show = (k, v) => (v === null || v === undefined || v === "" ? "—" : k === "closed" ? (v ? "yes" : "no") : String(v));
 
 async function loadSuggestions() {
@@ -243,7 +259,7 @@ async function loadSuggestions() {
   $("sugBtn").innerHTML = `Suggestions${suggestions.length ? ` <span class="badge">${suggestions.length}</span>` : ""}`;
   $("sugList").innerHTML = suggestions.length ? suggestions.map((g) => {
     const f = JSON.parse(g.fields);
-    const diff = Object.keys(f).filter((k) => ["hours", "notes", "closed"].includes(k))
+    const diff = Object.keys(f).filter((k) => ["hours", "notes", "phone", "closed"].includes(k))
       .map((k) => `${FIELD_LABEL[k]}: <del>${esc(show(k, g[k]))}</del> → <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
     const how = f.hours_source ? ` · ${f.hours_source === "phone_call" ? "called them" : "was there"}` : "";
     const who = g.user_name ? `${esc(g.user_name)} (#${g.user_id}) · ${g.user_applied} applied, ${g.user_rejected} rejected${g.trusted ? " · trusted" : ""}` : "deleted account";
@@ -264,7 +280,7 @@ async function loadAuto() {
   const { suggestions } = await api("/api/suggestions?status=auto");
   $("autoList").innerHTML = suggestions.length ? suggestions.map((g) => {
     const f = JSON.parse(g.fields);
-    const diff = Object.keys(f).filter((k) => ["hours", "notes", "closed"].includes(k)).map((k) => `${FIELD_LABEL[k]}: <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
+    const diff = Object.keys(f).filter((k) => ["hours", "notes", "phone", "closed"].includes(k)).map((k) => `${FIELD_LABEL[k]}: <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
     const how = g.decided_by === "agreement" ? "two riders agreed" : "trusted rider";
     return `<li><div><b>${esc(g.stop_name)}</b> <span class="dim">${esc(g.category)} · ${esc(g.routes || "")}</span></div>
       <div class="diff">${diff}</div>

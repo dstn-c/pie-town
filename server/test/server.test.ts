@@ -64,16 +64,16 @@ test("checkHours is strict and suggests clean forms", () => {
 const route: RouteRow = { id: "fc-steamboat", name: "FC → SB", race_start: "2027-03-12", race_days: 3, current_version: 4, changed_since: 1 };
 const stop = (o: Partial<RouteStopRow>): RouteStopRow => ({
   id: "osm:node/1", poi_id: "osm:node/1", name: "Store", category: "food", lat: 40.8, lon: -105.6, tz: "America/Denver",
-  hours: null, hours_source: null, hours_verified_at: null, notes: null, closed: 0, updated_at: "x", updated_by: null,
+  hours: null, hours_source: null, hours_verified_at: null, notes: null, phone: null, closed: 0, updated_at: "x", updated_by: null,
   route_mile: 10, detour_m: 50, ...o,
 });
 
 test("buildRouteFile: order, closed stops left out, spans across the DST change", async () => {
   const stops = [
-    stop({ id: "b", poi_id: "b", name: "Later", route_mile: 20.456, hours: "Mo-Su 07:00-19:00", hours_source: "phone_call" }),
+    stop({ id: "b", poi_id: "b", name: "Later", route_mile: 20.456, hours: "Mo-Su 07:00-19:00", hours_source: "phone_call", phone: "+1 575-772-2700" }),
     stop({ id: "a", poi_id: "a", name: "Earlier", route_mile: 5 }),
     stop({ id: "c", poi_id: "c", name: "Gone", route_mile: 7, closed: 1 }),
-    stop({ id: "b", poi_id: "b#p2", name: "Later", route_mile: 40, hours: "Mo-Su 07:00-19:00", hours_source: "phone_call" }),
+    stop({ id: "b", poi_id: "b#p2", name: "Later", route_mile: 40, hours: "Mo-Su 07:00-19:00", hours_source: "phone_call", phone: "+1 575-772-2700" }),
   ];
   const built = buildRouteFile(route, stops, 5, "2026-12-09T00:00:00Z", "https://pie-town-routes.pages.dev/fc-steamboat/latest.json");
   const d = JSON.parse(built.body);
@@ -81,6 +81,8 @@ test("buildRouteFile: order, closed stops left out, spans across the DST change"
   assert.deepEqual(Object.keys(d.pois[0]).slice(0, 4), ["id", "routeMile", "detourM", "name"]);
   assert.deepEqual(d.pois.map((p: any) => p.id), ["a", "b", "b#p2"]);
   assert.equal(d.pois[1].routeMile, 20.46);
+  assert.equal(d.pois[1].phone, "+1 575-772-2700");
+  assert.equal("phone" in d.pois[0], false); // omitted when null to keep route JSON compact
   assert.equal(d.pois[0].open, null); // no hours
   assert.equal(d.pois[0].hoursSource, null);
   // 2027-03-14 is the spring-forward day: 07:00 MDT = 13:00Z; the day before, 07:00 MST = 14:00Z.
@@ -247,12 +249,30 @@ test("Strava tokens are sealed with the client secret", async () => {
 });
 
 import { fingerprint, riderEdit } from "../src/suggest.ts";
-import { columnValue } from "../src/stop-edit.ts";
+import { columnValue, normalizePhone, validateEdit } from "../src/stop-edit.ts";
 
-test("riderEdit: hours, notes and closed only; source and date from the rider", () => {
-  const stop = { id: "osm:node/1", name: "Cafe", category: "food", lat: 40, lon: -105, tz: "America/Denver", hours: null, hours_source: null, hours_verified_at: null, notes: null, closed: 0 } as any;
+test("normalizePhone and validateEdit validate optional stop phone numbers", () => {
+  assert.deepEqual(normalizePhone(null), { value: null });
+  assert.deepEqual(normalizePhone("   "), { value: null });
+  assert.deepEqual(normalizePhone("  +1 (575)  772-2700 "), { value: "+1 (575) 772-2700" });
+  assert.deepEqual(normalizePhone("575-772-2700 x12"), { value: "575-772-2700 x12" });
+  assert.match((normalizePhone("12345") as any).error, /at least 7 digits/);
+  assert.match((normalizePhone("call ahead") as any).error, /valid phone/);
+  assert.match((normalizePhone("+1 575-772-2700 <script>") as any).error, /valid phone/);
+  assert.match((normalizePhone("1".repeat(41)) as any).error, /40 characters/);
+
+  const s = { id: "osm:node/1", name: "Cafe", category: "food", lat: 40, lon: -105, tz: "America/Denver", hours: null, hours_source: null, hours_verified_at: null, notes: null, phone: null, closed: 0 } as any;
+  assert.deepEqual(validateEdit(s, { phone: "+1 575-772-2700" }), { next: { phone: "+1 575-772-2700" } });
+  assert.deepEqual(validateEdit(s, { phone: "" }), { next: { phone: null } });
+  assert.match((validateEdit(s, { phone: 1234567 }) as any).error, /string or null/);
+});
+
+test("riderEdit: hours, notes, phone and closed only; source and date from the rider", () => {
+  const stop = { id: "osm:node/1", name: "Cafe", category: "food", lat: 40, lon: -105, tz: "America/Denver", hours: null, hours_source: null, hours_verified_at: null, notes: null, phone: null, closed: 0 } as any;
   const r = riderEdit(stop, { hours: "Mo-Fr 08:00-17:00", source: "phone_call", name: "FREE BEER" }, "2026-12-09") as any;
   assert.deepEqual(r.next, { hours: "Mo-Fr 08:00-17:00", hours_source: "phone_call", hours_verified_at: "2026-12-09" });
+  assert.deepEqual((riderEdit(stop, { phone: "575-772-2700" }, "2026-12-09") as any).next, { phone: "575-772-2700" });
+  assert.match((riderEdit(stop, { phone: "bad" }, "2026-12-09") as any).error, /valid phone/);
   assert.match((riderEdit(stop, { hours: "8am-5pm" }, "2026-12-09") as any).error, /Hours not saved/);
   assert.match((riderEdit(stop, { hours: "Mo-Fr 08:00-17:00", source: "osm" }, "2026-12-09") as any).error, /source/);
   assert.match((riderEdit(stop, { closed: false }, "2026-12-09") as any).error, /Nothing to change/);
@@ -261,6 +281,7 @@ test("riderEdit: hours, notes and closed only; source and date from the rider", 
 
 test("fingerprints match the same content from different riders", async () => {
   assert.equal(await fingerprint("s", { notes: "Cash  ONLY" }), await fingerprint("s", { notes: "cash only" }));
+  assert.equal(await fingerprint("s", { phone: "+1 (575) 772-2700" }), await fingerprint("s", { phone: "+1 575-772-2700" }));
   assert.equal(await fingerprint("s", { hours: "Mo 08:00-17:00", hours_source: "phone_call" }), await fingerprint("s", { hours: "Mo 08:00-17:00", hours_source: "rider_report" }));
   assert.notEqual(await fingerprint("s", { hours: "Mo 08:00-17:00" }), await fingerprint("t", { hours: "Mo 08:00-17:00" }));
   assert.notEqual(await fingerprint("s", { closed: 1 }), await fingerprint("s", { closed: 0 }));

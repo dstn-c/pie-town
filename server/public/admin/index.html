@@ -105,6 +105,7 @@
           <button type="button" id="today" class="ghost">Today</button>
         </div>
         <label>Notes <textarea id="fNotes" rows="2" maxlength="500" placeholder="Cash only, closed Mondays…"></textarea></label>
+        <label>Phone <span id="eCall" class="dim"></span> <input id="fPhone" type="tel" maxlength="40" placeholder="+1 575-772-2700"></label>
         <label class="check"><input id="fClosed" type="checkbox"> Closed: leave it out of route files</label>
         <div class="row">
           <button type="submit" class="primary">Save</button>
@@ -116,7 +117,7 @@
     </aside>
   </main>
   <footer class="dim attribution">Stop data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a> (ODbL). Edits made here are shared under the same license.</footer>
-  <script src="admin.js"></script>
+  <script src="admin.js?v=2"></script>
   <script type="module" src="add-route.js"></script>
 </body>
 </html>

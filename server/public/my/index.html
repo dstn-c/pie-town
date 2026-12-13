@@ -93,6 +93,8 @@
           <input class="pt-input mono" id="fxHours" spellcheck="false" autocomplete="off"></label>
         <div id="fxPreview" class="preview dim"></div>
         <label>Note <input class="pt-input" id="fxNotes" maxlength="500" placeholder="Cash only, closed Mondays…"></label>
+        <label>Phone <span class="dim">(optional, so riders can call if hours are unknown)</span>
+          <input class="pt-input" id="fxPhone" type="tel" maxlength="40" placeholder="+1 575-772-2700" autocomplete="off"></label>
         <label class="check"><input id="fxClosed" type="checkbox"> Closed for good (or gone)</label>
         <div class="row">
           <label class="check"><input type="radio" name="fxSource" value="phone_call" checked> I called them</label>
@@ -161,6 +163,6 @@
       Route import powered by Strava. Built largely with AI. <a href="/about/">About</a> · <a href="/privacy/">Privacy</a>
     </footer>
   </div>
-  <script type="module" src="my.js"></script>
+  <script type="module" src="my.js?v=2"></script>
 </body>
 </html>

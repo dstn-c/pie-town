@@ -66,7 +66,7 @@ export async function matchGpx(gpxText: string, opts: MatchOptions): Promise<Mat
 
   // Same element order as the CLI's file reading doesn't matter: build.ts sorts by route mile.
   const elements = [...byKey.values()].sort((a, b) => (a.type + a.id < b.type + b.id ? -1 : 1));
-  const { data, report } = buildRouteData({
+  const { data, report, extras } = buildRouteData({
     route,
     elements,
     routeId: opts.routeId,
@@ -75,6 +75,11 @@ export async function matchGpx(gpxText: string, opts: MatchOptions): Promise<Mat
     corridorM,
     tzLookup: tzFromRecords(records),
     checkHours: () => null,
+  });
+
+  const pois = data.pois.map((p) => {
+    const phone = extras.get(p.id.replace(/#p\d+$/, ""))?.phone?.trim() || null;
+    return phone ? { ...p, phone: phone.slice(0, 40) } : p;
   });
 
   const track = simplifiedTrack(route.points);
@@ -86,7 +91,7 @@ export async function matchGpx(gpxText: string, opts: MatchOptions): Promise<Mat
     gainM: route.gainM,
     uncovered,
     tiles: wanted.length,
-    pois: data.pois,
+    pois,
     report,
     track,
   };

@@ -12,23 +12,29 @@ import { applyEdit, changedFields, validateEdit, type EditError, type EditFields
 export const SUGGEST_DAILY_LIMIT = 100;
 export const AGREE_MIN_AGE_DAYS = 3;
 const RIDER_SOURCES = new Set(["phone_call", "rider_report"]);
-const CONTENT: Array<keyof EditFields> = ["hours", "notes", "closed"];
+const CONTENT: Array<keyof EditFields> = ["hours", "notes", "phone", "closed"];
 
 export type Rider = SessionUser;
 
 export const riderLabel = (u: { id: number; tag: string | null }) => `${u.tag ?? "Rider"} (#${u.id})`;
 
-/** Same content → same fingerprint (notes compared without case or extra spaces). */
+/** Same content → same fingerprint (notes compared without case or extra spaces; phone by digits). */
 export async function fingerprint(stopId: string, next: EditFields): Promise<string> {
   const c: Record<string, unknown> = {};
-  for (const k of CONTENT) if (k in next) c[k] = k === "notes" && next.notes ? next.notes.toLowerCase().replace(/\s+/g, " ") : next[k];
+  for (const k of CONTENT) {
+    if (k in next) {
+      if (k === "notes" && next.notes) c[k] = next.notes.toLowerCase().replace(/\s+/g, " ");
+      else if (k === "phone" && next.phone) c[k] = next.phone.replace(/[^\d+]/g, "");
+      else c[k] = next[k];
+    }
+  }
   return sha256Hex(stopId + "\n" + JSON.stringify(c, Object.keys(c).sort()));
 }
 
-/** Rider body → the edit to propose. Only hours, notes and closed; the source is how they know. */
+/** Rider body → the edit to propose. Only hours, notes, phone and closed; the source is how they know. */
 export function riderEdit(stop: StopRow, body: Record<string, unknown>, today: string): { next: EditFields; comment: string | null } | EditError {
   const e: Record<string, unknown> = {};
-  for (const k of ["hours", "notes", "closed"]) if (k in body) e[k] = body[k];
+  for (const k of ["hours", "notes", "phone", "closed"]) if (k in body) e[k] = body[k];
   if ("hours" in body) {
     const src = body.source ?? "rider_report";
     if (typeof src !== "string" || !RIDER_SOURCES.has(src)) return { error: "source must be phone_call or rider_report" };

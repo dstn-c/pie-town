@@ -21,7 +21,7 @@ export function toRoutePoi(poi: Poi, extras?: { phone?: string | null; website?:
     ...poi,
     baseId: hash >= 0 ? poi.id.slice(0, hash) : poi.id,
     routeM: poi.routeMile * METERS_PER_MILE,
-    phone: extras?.phone ?? null,
+    phone: extras?.phone !== undefined ? extras.phone : (poi.phone ?? null),
     website: extras?.website ?? null,
     town: extras?.town ?? null,
   };
@@ -139,6 +139,7 @@ export interface StopFix {
   hoursSource: string | null;
   hoursVerifiedAt: string | null;
   notes: string | null;
+  phone?: string | null;
   closed: boolean;
   updatedAt?: string;
 }

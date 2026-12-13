@@ -31,12 +31,12 @@ export const onRequestPost: PagesFunction<Env, any, { user: SessionUser }> = asy
     const s = tileRes.stop;
     const now = new Date().toISOString();
     await env.DB.prepare(
-      `INSERT INTO stops (id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, closed, updated_at, updated_by)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, 0, ?, 'tile')
+      `INSERT INTO stops (id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, phone, closed, updated_at, updated_by)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 0, ?, 'tile')
        ON CONFLICT(id) DO NOTHING`,
     ).bind(
       s.stopId, s.name, s.category, s.lat, s.lon, s.tz,
-      s.hours, s.hours ? "osm" : null, s.notes, now,
+      s.hours, s.hours ? "osm" : null, s.notes, s.phone, now,
     ).run();
 
     stop = await env.DB.prepare("SELECT * FROM stops WHERE id = ?").bind(s.stopId).first<StopRow>();

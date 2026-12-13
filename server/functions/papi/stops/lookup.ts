@@ -127,7 +127,7 @@ export const onRequestGet: PagesFunction<Env, any, { user: SessionUser }> = asyn
         }
       }
     }
-    return json({ stop, inDb: true, pending, ...extras });
+    return json({ stop, inDb: true, pending, ...extras, phone: stop.phone ?? extras.phone });
   }
 
   if (coords === "invalid") return problem(400, "lat and lon must be valid coordinates");
@@ -148,6 +148,7 @@ export const onRequestGet: PagesFunction<Env, any, { user: SessionUser }> = asyn
     hours_source: s.hours ? "osm" : null,
     hours_verified_at: null,
     notes: s.notes,
+    phone: s.phone ?? tileRes.extras.phone,
     closed: 0,
     updated_at: null,
     updated_by: null,

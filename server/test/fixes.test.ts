@@ -11,11 +11,11 @@ async function get(d1: any, query: string) {
 
 test("lists edited and non-OSM stops in the asked squares only", async () => {
   const { db, d1 } = testDb();
-  db.exec(`INSERT INTO stops (id, name, category, lat, lon, tz, hours, closed, updated_at) VALUES
-    ('osm:node/1', 'Overland Foods', 'food', 40.58, -105.08, 'America/Denver', 'Mo-Su 07:00-20:00', 0, 'a'),
-    ('osm:node/2', 'Untouched', 'food', 40.59, -105.07, 'America/Denver', NULL, 0, 'a'),
-    ('gpx:creek', 'Creek', 'water', 40.6, -105.1, 'America/Denver', NULL, 0, 'a'),
-    ('osm:node/3', 'Far away', 'food', 45.0, -110.0, 'America/Denver', NULL, 1, 'a');
+  db.exec(`INSERT INTO stops (id, name, category, lat, lon, tz, hours, phone, closed, updated_at) VALUES
+    ('osm:node/1', 'Overland Foods', 'food', 40.58, -105.08, 'America/Denver', 'Mo-Su 07:00-20:00', '+1 970-555-0100', 0, 'a'),
+    ('osm:node/2', 'Untouched', 'food', 40.59, -105.07, 'America/Denver', NULL, NULL, 0, 'a'),
+    ('gpx:creek', 'Creek', 'water', 40.6, -105.1, 'America/Denver', NULL, NULL, 0, 'a'),
+    ('osm:node/3', 'Far away', 'food', 45.0, -110.0, 'America/Denver', NULL, NULL, 1, 'a');
     INSERT INTO changes (stop_id, at, by, field, old, new) VALUES
     ('osm:node/1', 'b', 'Rider #1', 'hours', NULL, 'Mo-Su 07:00-20:00'),
     ('osm:node/3', 'b', 'Rider #1', 'closed', '0', '1');`);
@@ -23,6 +23,7 @@ test("lists edited and non-OSM stops in the asked squares only", async () => {
   assert.equal(status, 200);
   assert.deepEqual(body.stops.map((s: any) => s.id).sort(), ["gpx:creek", "osm:node/1"]);
   assert.equal(body.stops.find((s: any) => s.id === "osm:node/1").hours, "Mo-Su 07:00-20:00");
+  assert.equal(body.stops.find((s: any) => s.id === "osm:node/1").phone, "+1 970-555-0100");
   const far = await get(d1, "?cells=180_-440,162_-421");
   assert.equal(far.body.stops.find((s: any) => s.id === "osm:node/3").closed, true);
 });

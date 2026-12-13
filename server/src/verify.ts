@@ -48,6 +48,7 @@ export function stopFromTile(tile: Map<string, TileRecord>, cell: string, p: Pla
     tz,
     hours: tags.opening_hours?.trim().slice(0, 500) || null,
     notes: cls.note,
+    phone: (tags.phone ?? tags["contact:phone"])?.trim().slice(0, 40) || null,
     routeMile: p.routeMile,
     detourM: Math.round(p.detourM),
   };

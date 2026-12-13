@@ -73,6 +73,7 @@
 .stops .what { min-width:0; }
 .stops .name { font-weight:600; }
 .stops .sub { font-size:.88rem; opacity:.75; }
+.tel-link { color:var(--crust); text-decoration:underline; text-underline-offset:2px; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .stops .pt-status { font-size:.75rem; margin-left:.35rem; vertical-align:middle; }
 .gaps { display:grid; grid-template-columns:repeat(auto-fit, minmax(14rem, 1fr)); gap:.75rem; margin:.75rem 0 1.5rem; }
 .gaps .pt-card { padding:1rem; }

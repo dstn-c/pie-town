@@ -4,7 +4,7 @@ import { json, problem, type Env } from "../../../src/env.ts";
 import type { StopRow } from "../../../src/publish.ts";
 import { applyEdit, columnValue, type EditFields } from "../../../src/stop-edit.ts";
 
-const FIELDS = new Set(["name", "hours", "hours_source", "hours_verified_at", "notes", "closed"]);
+const FIELDS = new Set(["name", "hours", "hours_source", "hours_verified_at", "notes", "phone", "closed"]);
 
 export const onRequestPost: PagesFunction<Env, any, { user: string }> = async ({ env, data, request }) => {
   const b = (await request.json().catch(() => null)) as { seq?: number } | null;

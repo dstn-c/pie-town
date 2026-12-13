@@ -49,8 +49,8 @@ export function sqlFor(route: any, opts: { name?: string; raceStart?: string | n
     if (!seen.has(stopId)) {
       seen.add(stopId);
       out.push(
-        `INSERT INTO stops (id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, closed, updated_at, updated_by)` +
-          ` VALUES (${[stopId, p.name, p.category, p.lat, p.lon, p.tz, p.hours, p.hours ? p.hoursSource : null, p.hoursVerifiedAt, p.notes, 0, opts.now, "seed"].map(q).join(", ")})` +
+        `INSERT INTO stops (id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, phone, closed, updated_at, updated_by)` +
+          ` VALUES (${[stopId, p.name, p.category, p.lat, p.lon, p.tz, p.hours, p.hours ? p.hoursSource : null, p.hoursVerifiedAt, p.notes, p.phone ?? null, 0, opts.now, "seed"].map(q).join(", ")})` +
           ` ON CONFLICT(id) DO NOTHING;`,
       );
     }

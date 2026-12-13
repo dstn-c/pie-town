@@ -11,7 +11,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   const since = new Date(Date.now() - 7 * 86_400_000).toISOString();
   const { results } = await env.DB.prepare(`
     SELECT g.id, g.stop_id, g.fields, g.comment, g.status, g.created_at, g.decided_by,
-      s.name AS stop_name, s.category, s.hours, s.notes, s.closed, s.tz,
+      s.name AS stop_name, s.category, s.hours, s.notes, s.phone, s.closed, s.tz,
       u.id AS user_id, u.tag AS user_name, u.trusted, u.blocked,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'applied') AS user_applied,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'rejected') AS user_rejected,

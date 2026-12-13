@@ -19,7 +19,7 @@ export function buildFragment(s: StopRow, window: HoursWindow | null): string {
   const poi: Record<string, unknown> = {
     name: s.name, category: s.category, lat: s.lat, lon: s.lon, tz: s.tz,
     hours: s.hours, hoursSource: s.hours ? s.hours_source : null, hoursVerifiedAt: s.hours_verified_at,
-    notes: s.notes, lastStatus: null,
+    notes: s.notes, ...(s.phone ? { phone: s.phone } : {}), lastStatus: null,
   };
   if (window) {
     poi.open = null;

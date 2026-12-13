@@ -97,6 +97,47 @@ test("applyFixes replaces OSM stops, drops closed stops, and snaps website-only 
   assert.equal(merged[1].hours, "Mo-Su 07:00-20:00");
 });
 
+test("toRoutePoi and applyFixes propagate stored phone numbers", () => {
+  const fromCatalog = toRoutePoi({
+    id: "osm:node/9",
+    name: "Pie-O-Neer",
+    category: "food",
+    lat: 42.05,
+    lon: -108.0,
+    routeMile: 3.45,
+    detourM: 0,
+    tz: "America/Denver",
+    hours: null,
+    hoursSource: null,
+    hoursVerifiedAt: null,
+    notes: null,
+    phone: "+1 575-772-2700",
+    lastStatus: null,
+  });
+  assert.equal(fromCatalog.phone, "+1 575-772-2700");
+
+  const fixes = parseFixesPayload({
+    stops: [
+      {
+        id: "osm:node/9",
+        name: "Pie-O-Neer",
+        category: "food",
+        lat: 42.05,
+        lon: -108.0,
+        tz: "America/Denver",
+        hours: null,
+        hoursSource: null,
+        hoursVerifiedAt: null,
+        notes: null,
+        phone: "+1 575-772-9999",
+        closed: false,
+      },
+    ],
+  });
+  const merged = applyFixes(sampleRoute, [fromCatalog], fixes);
+  assert.equal(merged[0].phone, "+1 575-772-9999");
+});
+
 test("RoutePositionTracker tracks along route and holds when off-route", () => {
   const tracker = new RoutePositionTracker(sampleRoute, 150, 1000);
   const on = tracker.update({ lat: 42.05, lon: -108.0 });

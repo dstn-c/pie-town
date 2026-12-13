@@ -18,6 +18,7 @@ export interface GpxPoi {
   hoursVerifiedAt?: string | null;
   hours_verified_at?: string | null;
   notes?: string | null;
+  phone?: string | null;
   closed?: boolean | number | null;
 }
 
@@ -332,6 +333,8 @@ export function formatWaypointDesc(p: GpxPoi, formattedName?: string): string {
   } else if (verifiedAt) {
     parts.push(`Verified: ${verifiedAt}`);
   }
+  const phone = typeof p.phone === "string" && p.phone.trim() ? p.phone.trim() : null;
+  if (phone) parts.push(`Tel: ${phone}`);
   const notes = typeof p.notes === "string" && p.notes.trim() ? p.notes.trim() : null;
   if (notes) parts.push(notes);
   return parts.join(" · ");

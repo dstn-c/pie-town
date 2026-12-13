@@ -20,6 +20,7 @@ export interface Poi {
   hoursSource: HoursSource | null;
   hoursVerifiedAt: string | null;
   notes: string | null;
+  phone?: string | null;
   lastStatus: null;
   /** Open spans `[start, end)` in UTC epoch minutes inside `RouteData.hoursWindow`.
    *  Present only when the route has a window; null = no hours or not evaluable (Unknown). */

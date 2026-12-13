@@ -481,6 +481,8 @@ function formatLocalWaypointXml(s) {
   const verifiedAt = typeof s.hours_verified_at === "string" && s.hours_verified_at.trim() ? s.hours_verified_at.trim() : null;
   if (hours) parts.push(`Hours: ${hours}${verifiedAt ? ` (verified ${verifiedAt})` : ""}`);
   else if (verifiedAt) parts.push(`Verified: ${verifiedAt}`);
+  const phone = typeof s.phone === "string" && s.phone.trim() ? s.phone.trim() : null;
+  if (phone) parts.push(`Tel: ${phone}`);
   const notes = typeof s.notes === "string" && s.notes.trim() ? s.notes.trim() : null;
   if (notes) parts.push(notes);
   const desc = parts.join(" · ");
@@ -637,6 +639,7 @@ $("fixGpxFile").addEventListener("change", async () => {
         hours: live ? live.hours : p.hours,
         hours_verified_at: live ? live.hoursVerifiedAt : p.hoursVerifiedAt,
         notes: live ? live.notes : p.notes,
+        phone: live && live.phone !== undefined ? live.phone : (p.phone ?? null),
         closed: live ? !!live.closed : false,
         _fromLocalGpx: true,
       });
@@ -720,11 +723,11 @@ function renderFix() {
   }
   const q = activeFixQuery();
   const missing = $("fixMissing").checked;
-  const rows = sourceStops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q)));
+  const rows = sourceStops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q) || (s.phone || "").toLowerCase().includes(q)));
   $("fixCount").textContent = `${rows.length} of ${sourceStops.length} stops`;
   const selectedId = !$("fixForm").hidden && fix.stop ? fix.stop.id : null;
   $("fixList").innerHTML = rows.slice(0, 300).map((s) => `<li data-id="${esc(s.id)}"${s.id === selectedId ? ' class="sel"' : ""}><div><div class="t">${esc(s.name)} ${fix.pending.has(s.id) ? `<span class="pt-status pt-status-unknown">Your fix is waiting</span>` : ""}</div>
-    <div class="s">mi ${s.route_mile.toFixed(1)} · ${esc(s.category)}${s.closed ? " · closed" : ""} · ${s.hours ? esc(s.hours) : "no hours"}</div></div></li>`).join("")
+    <div class="s">mi ${s.route_mile.toFixed(1)} · ${esc(s.category)}${s.closed ? " · closed" : ""} · ${s.hours ? esc(s.hours) : "no hours"}${!s.hours && s.phone ? ` · ${esc(s.phone)}` : ""}</div></div></li>`).join("")
     + (rows.length > 300 ? `<li class="dim">…${rows.length - 300} more: search to narrow down</li>` : "")
     || `<li class="dim">No stops match.</li>`;
 }
@@ -742,17 +745,18 @@ function renderContact(s) {
   const el = $("fxContact");
   el.replaceChildren();
   const parts = [];
-  if (s._phone) {
-    const tel = s._phone.replace(/[^\d+]/g, "");
+  const phone = s.phone || s._phone;
+  if (phone) {
+    const tel = phone.replace(/[^\d+]/g, "");
     const span = document.createElement("span");
     span.append(document.createTextNode("Phone: "));
     if (/\d/.test(tel)) {
       const a = document.createElement("a");
       a.href = `tel:${tel}`;
-      a.textContent = s._phone;
+      a.textContent = phone;
       span.append(a);
     } else {
-      span.append(document.createTextNode(s._phone));
+      span.append(document.createTextNode(phone));
     }
     parts.push(span);
   }
@@ -800,6 +804,7 @@ function openFixForm(s, opts = {}) {
   renderContact(s);
   $("fxHours").value = s.hours || "";
   $("fxNotes").value = s.notes || "";
+  $("fxPhone").value = s.phone || "";
   $("fxClosed").checked = !!s.closed;
   $("fxComment").value = "";
   $("fxMsg").textContent = "";
@@ -900,11 +905,12 @@ $("fixForm").addEventListener("submit", async (ev) => {
   ev.preventDefault();
   const s = fix.stop;
   const body = { comment: $("fxComment").value.trim() || null, source: document.querySelector("input[name=fxSource]:checked").value };
-  const hours = $("fxHours").value.trim() || null, notes = $("fxNotes").value.trim() || null, closed = $("fxClosed").checked;
+  const hours = $("fxHours").value.trim() || null, notes = $("fxNotes").value.trim() || null, phone = $("fxPhone").value.trim() || null, closed = $("fxClosed").checked;
   if (hours !== (s.hours || null)) body.hours = hours;
   if (notes !== (s.notes || null)) body.notes = notes;
+  if (phone !== (s.phone || null)) body.phone = phone;
   if (closed !== !!s.closed) body.closed = closed;
-  if (!("hours" in body || "notes" in body || "closed" in body)) { $("fxMsg").textContent = "Nothing changed."; return; }
+  if (!("hours" in body || "notes" in body || "phone" in body || "closed" in body)) { $("fxMsg").textContent = "Nothing changed."; return; }
   if (s._inDb === false) { body.lat = s.lat; body.lon = s.lon; }
   $("fxMsg").textContent = "Sending…";
   try {

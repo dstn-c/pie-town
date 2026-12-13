@@ -18,6 +18,7 @@ export interface ImportStop {
   tz: string;
   hours: string | null;
   notes: string | null;
+  phone: string | null;
   routeMile: number;
   detourM: number;
 }
@@ -36,7 +37,8 @@ export function importStop(p: any): ImportStop | string {
   const optStr = (v: unknown, max: number) => (v === null || v === undefined ? null : typeof v === "string" && v.length <= max ? v.trim() || null : undefined);
   const hours = optStr(p.hours, 500);
   const notes = optStr(p.notes, 1000);
-  if (hours === undefined || notes === undefined) return `${id}: bad hours or notes`;
+  const phone = optStr(p.phone, 40);
+  if (hours === undefined || notes === undefined || phone === undefined) return `${id}: bad hours, notes, or phone`;
   return {
     poiId: id,
     stopId: id.replace(/#p\d+$/, ""),
@@ -47,6 +49,7 @@ export function importStop(p: any): ImportStop | string {
     tz: p.tz,
     hours,
     notes,
+    phone,
     routeMile: p.routeMile,
     detourM: p.detourM ?? 0,
   };
@@ -54,11 +57,11 @@ export function importStop(p: any): ImportStop | string {
 
 /** New stops are added; stops already in the store keep their edits (shared across routes). */
 export const INSERT_STOPS_SQL = `
-INSERT INTO stops (id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, closed, updated_at, updated_by)
+INSERT INTO stops (id, name, category, lat, lon, tz, hours, hours_source, hours_verified_at, notes, phone, closed, updated_at, updated_by)
 SELECT json_extract(value, '$.stopId'), json_extract(value, '$.name'), json_extract(value, '$.category'),
        json_extract(value, '$.lat'), json_extract(value, '$.lon'), json_extract(value, '$.tz'),
        json_extract(value, '$.hours'), CASE WHEN json_extract(value, '$.hours') IS NULL THEN NULL ELSE 'osm' END, NULL,
-       json_extract(value, '$.notes'), 0, ?2, ?3
+       json_extract(value, '$.notes'), json_extract(value, '$.phone'), 0, ?2, ?3
 FROM json_each(?1) WHERE true
 ON CONFLICT(id) DO NOTHING`;
 
