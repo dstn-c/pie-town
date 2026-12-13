@@ -5,6 +5,13 @@
 .route-id-bar code, .race-list code { background:var(--sunken); border:1px solid var(--line); border-radius:var(--radius-sm); padding:.05rem .35rem; font-family:var(--font-mono); font-size:.88em; color:var(--ink); }
 .copy-btn { border:1px solid var(--control); background:var(--surface); color:var(--ink); font:inherit; font-size:.82rem; font-weight:600; padding:.12rem .55rem; border-radius:var(--radius-pill); cursor:pointer; }
 .copy-btn:hover { border-color:var(--crust); color:var(--crust); }
+.race-coverage { margin:.25rem 0 1.25rem; padding:.7rem .9rem; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--surface); display:grid; gap:.35rem; }
+.race-coverage-head { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; flex-wrap:wrap; font-weight:600; }
+.race-coverage-foot { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem .75rem; flex-wrap:wrap; }
+.pt-progress { width:100%; height:8px; border:0; border-radius:var(--radius-pill); background:var(--sunken); overflow:hidden; appearance:none; display:block; }
+.pt-progress::-webkit-progress-bar { background:var(--sunken); border-radius:var(--radius-pill); }
+.pt-progress::-webkit-progress-value { background:var(--crust); border-radius:var(--radius-pill); }
+.pt-progress::-moz-progress-bar { background:var(--crust); border-radius:var(--radius-pill); }
 .watch { margin:1.5rem 0; padding:1.25rem; }
 
 /* Interactive course map */

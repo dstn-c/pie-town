@@ -9,7 +9,7 @@
   <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/site.css?v=2">
-  <link rel="stylesheet" href="/race/race.css?v=5">
+  <link rel="stylesheet" href="/race/race.css?v=6">
 </head>
 <body>
   <header class="pt-header">
@@ -35,6 +35,17 @@
         <span>Route ID: <code id="rIdCode"></code></span>
         <button type="button" id="rIdCopy" class="copy-btn">Copy</button>
         <span>For Garmin Connect IQ settings (or leave set to <code>auto</code> for GPS nearby stops)</span>
+      </div>
+      <div class="race-coverage" id="rCoverage" hidden>
+        <div class="race-coverage-head">
+          <span id="rCovLabel" class="small"></span>
+          <span id="rCovPct" class="t-mile small"></span>
+        </div>
+        <progress id="rCovBar" class="pt-progress" value="0" max="1"></progress>
+        <div class="race-coverage-foot dim small">
+          <span id="rCovSub"></span>
+          <a href="/my/">Help fill in missing hours →</a>
+        </div>
       </div>
 
       <div class="watch pt-card">
@@ -104,6 +115,6 @@
       Stop data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a> (ODbL), plus fixes from Pie Town riders. Built largely with AI. <a href="/about/">About</a> · <a href="/privacy/">Privacy</a>
     </footer>
   </div>
-  <script type="module" src="/race/race.js?v=5"></script>
+  <script type="module" src="/race/race.js?v=6"></script>
 </body>
 </html>

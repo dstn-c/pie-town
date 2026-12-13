@@ -8,7 +8,7 @@
   <link rel="icon" href="/img/mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/site.css?v=2">
-  <link rel="stylesheet" href="my.css">
+  <link rel="stylesheet" href="my.css?v=2">
 </head>
 <body>
   <header class="pt-header">
@@ -45,6 +45,22 @@
   </section>
 
   <section id="signedIn" hidden>
+    <div id="impactCard" class="pt-card impact-card" hidden>
+      <div class="impact-head">
+        <div class="impact-badges">
+          <span id="impTier" class="tier-pill"></span>
+          <span id="impTrusted" class="pt-status pt-status-open" hidden>Trusted rider</span>
+        </div>
+        <span id="impRank" class="dim small"></span>
+      </div>
+      <div class="impact-stats">
+        <span id="impStops" class="impact-num"></span>
+        <span id="impPending" class="dim small" hidden></span>
+      </div>
+      <progress id="impBar" class="pt-progress" value="0" max="1"></progress>
+      <div id="impNext" class="dim small"></div>
+    </div>
+
     <div class="pt-card">
       <h2>Find a stop to fix</h2>
       <p class="dim">Called a store or rode past it? Add its hours, a note, or mark it closed. Riders' fixes go live once a second rider agrees or a moderator checks them, and reach devices through the stop map.</p>
@@ -76,6 +92,15 @@
           <button type="button" id="fixDownloadLocalGpx" class="pt-btn pt-btn-quiet" hidden>Download GPX with stops &amp; hours</button>
           <span class="dim small">Injected in your browser — original track stays on your device</span>
         </div>
+      </div>
+
+      <div id="fixCoverage" class="coverage-box" hidden>
+        <div class="coverage-head">
+          <span id="fixCovLabel" class="small"></span>
+          <span id="fixCovPct" class="t-mile small"></span>
+        </div>
+        <progress id="fixCovBar" class="pt-progress" value="0" max="1"></progress>
+        <div id="fixCovSub" class="dim small"></div>
       </div>
 
       <div class="filter-bar">
@@ -156,6 +181,15 @@
     </p>
   </section>
 
+  <section id="boardCard" class="pt-card board-card" hidden>
+    <div class="board-head">
+      <h2 class="t-heading-1">Top Trail Angels</h2>
+      <span id="boardTotals" class="dim small"></span>
+    </div>
+    <p class="dim small">Riders ranked by verified stops fixed. Only applied fixes count, and everyone stays anonymous behind their random rider tag.</p>
+    <ol id="boardList" class="board-list"></ol>
+  </section>
+
   </main>
   <div class="pt-page">
     <footer class="pt-footer">
@@ -163,6 +197,6 @@
       Route import powered by Strava. Built largely with AI. <a href="/about/">About</a> · <a href="/privacy/">Privacy</a>
     </footer>
   </div>
-  <script type="module" src="my.js?v=3"></script>
+  <script type="module" src="my.js?v=4"></script>
 </body>
 </html>

@@ -112,6 +112,7 @@ function showRace(route) {
       prompt("Copy Route ID:", route.id);
     }
   });
+  renderCoverage();
   // Default time: now, or the race start if the race hasn't started yet.
   const start = route.raceStart ? new Date(route.raceStart) : null;
   const at = start && start > new Date() ? start : new Date();
@@ -150,6 +151,33 @@ function showRace(route) {
   renderAll("");
   $("search").addEventListener("input", (e) => renderAll(e.target.value.trim().toLowerCase()));
   $("race").hidden = false;
+}
+
+function renderCoverage() {
+  const seen = new Set();
+  let expected = 0;
+  let withHours = 0;
+  let callable = 0;
+  for (const p of file.pois) {
+    if (p.category === "water") continue;
+    const base = String(p.id || "").replace(/#p\d+$/, "");
+    if (base && seen.has(base)) continue;
+    if (base) seen.add(base);
+    expected++;
+    if (p.hours) withHours++;
+    else if (p.phone) callable++;
+  }
+  if (!expected) return;
+  const missing = expected - withHours;
+  const pct = Math.round((withHours / expected) * 100);
+  $("rCovLabel").textContent = `Hours coverage: ${withHours.toLocaleString()} of ${expected.toLocaleString()} food, lodging & bike stops`;
+  $("rCovPct").textContent = `${pct}%`;
+  $("rCovBar").max = expected;
+  $("rCovBar").value = withHours;
+  $("rCovSub").textContent = missing === 0
+    ? "Every food, lodging & bike stop has opening hours!"
+    : `${missing.toLocaleString()} still missing hours${callable ? ` (${callable.toLocaleString()} have a phone number you can call)` : ""}.`;
+  $("rCoverage").hidden = false;
 }
 
 function clampMile(m) {

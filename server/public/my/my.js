@@ -13,6 +13,8 @@ let gpxText = null;
 let stravaPage = 1;
 let stravaLoaded = false;
 let currentProvider = null;
+let currentTag = null;
+let currentStats = null;
 let tileIndexPromise = null;
 
 function parseCoord(raw, min, max) {
@@ -112,9 +114,12 @@ async function start() {
     if (e.status !== 401) banner("Couldn't load: " + e.message);
     else if (pendingStop && !q.get("error")) banner("Sign in to fix that stop — it will open right after.", true);
     $("signedOut").hidden = false;
+    loadLeaderboard();
     return;
   }
   currentProvider = me.user.provider;
+  currentTag = me.user.tag;
+  currentStats = me.stats || null;
   $("who").textContent = currentProvider === "email"
     ? `Signed in by email · you appear as ${me.user.tag}`
     : `Signed in with Strava · you appear as ${me.user.tag}`;
@@ -126,6 +131,8 @@ async function start() {
     $("paneGpx").hidden = false;
   }
   $("signedIn").hidden = false;
+  renderImpact(currentStats);
+  loadLeaderboard();
   showMine(me.routes);
   const routesPromise = loadFixRoutes(me.routes, { keepForm: !!pendingStop });
   if (pendingStop) openDeepLinkedStop(pendingStop, routesPromise);
@@ -170,9 +177,86 @@ function showMine(routes) {
 }
 
 async function refreshMine() {
-  const { routes } = await api("/papi/me");
+  const { routes, stats } = await api("/papi/me");
+  if (stats) { currentStats = stats; renderImpact(stats); }
   showMine(routes);
   loadFixRoutes(routes);
+}
+
+function renderImpact(stats) {
+  const card = $("impactCard");
+  if (!stats) { card.hidden = true; return; }
+  const tierEl = $("impTier");
+  tierEl.textContent = stats.tier;
+  tierEl.className = `tier-pill tier-${stats.tierId || "newcomer"}`;
+  $("impTrusted").hidden = !stats.trusted;
+  $("impRank").textContent = stats.rank ? `#${stats.rank} on the board` : "";
+  $("impStops").textContent = `${stats.stopsFixed} ${stats.stopsFixed === 1 ? "stop" : "stops"} fixed`;
+  $("impPending").hidden = !stats.pendingFixes;
+  $("impPending").textContent = stats.pendingFixes ? `${stats.pendingFixes} waiting review` : "";
+  const bar = $("impBar");
+  if (stats.nextTier && stats.nextTierMin) {
+    bar.max = stats.nextTierMin;
+    bar.value = Math.min(stats.stopsFixed, stats.nextTierMin);
+    $("impNext").textContent = stats.stopsFixed === 0
+      ? "Fix your first stop below to earn Scout and appear on the board."
+      : `${stats.remainingToNext} more verified ${stats.remainingToNext === 1 ? "stop" : "stops"} to reach ${stats.nextTier} (${stats.nextTierMin})`;
+  } else {
+    bar.max = 1;
+    bar.value = 1;
+    $("impNext").textContent = "Top tier reached — thank you for keeping riders fed and watered!";
+  }
+  card.hidden = false;
+}
+
+async function loadLeaderboard() {
+  try {
+    const data = await fetch("/leaderboard").then((r) => (r.ok ? r.json() : null));
+    if (!data || !Array.isArray(data.leaders)) return;
+    const { leaders, totals } = data;
+    $("boardTotals").textContent = totals.stopsFixed
+      ? `${totals.stopsFixed.toLocaleString()} ${totals.stopsFixed === 1 ? "stop" : "stops"} fixed by ${totals.contributors.toLocaleString()} ${totals.contributors === 1 ? "rider" : "riders"}`
+      : "Be the first on the board";
+    if (!leaders.length) {
+      $("boardList").innerHTML = `<li class="dim"><span class="board-rank">—</span><span>No verified rider fixes yet. Fix a stop above to claim #1!</span><span class="board-score"></span></li>`;
+    } else {
+      const hasMe = currentTag && leaders.some((l) => l.tag === currentTag);
+      const rowHtml = (l, isSep = false) => {
+        const isMe = currentTag && l.tag === currentTag;
+        return `<li class="${isMe ? "me" : ""}${isSep ? " sep" : ""}">` +
+          `<span class="board-rank">#${l.rank}</span>` +
+          `<span class="board-who"><span class="board-tag">${esc(l.tag)}</span>${isMe ? `<span class="board-you">you</span>` : ""}<span class="board-tier">${esc(l.tier)}</span></span>` +
+          `<span class="board-score">${l.stopsFixed} ${l.stopsFixed === 1 ? "stop" : "stops"}</span></li>`;
+      };
+      let html = leaders.map((l) => rowHtml(l)).join("");
+      if (!hasMe && currentTag && currentStats && currentStats.rank && currentStats.stopsFixed > 0) {
+        html += rowHtml({ rank: currentStats.rank, tag: currentTag, stopsFixed: currentStats.stopsFixed, tier: currentStats.tier }, true);
+      }
+      $("boardList").innerHTML = html;
+    }
+    $("boardCard").hidden = false;
+  } catch {
+    // Non-critical widget; skip silently if unavailable.
+  }
+}
+
+function renderCoverage(stops) {
+  const box = $("fixCoverage");
+  const expected = stops.filter((s) => s.category !== "water" && !s.closed);
+  if (!expected.length) { box.hidden = true; return; }
+  const withHours = expected.filter((s) => Boolean(s.hours)).length;
+  const missing = expected.length - withHours;
+  const callable = expected.filter((s) => !s.hours && Boolean(s.phone)).length;
+  const pct = Math.round((withHours / expected.length) * 100);
+  const label = fix.mode === "gpx" ? (fix.gpxName || "This GPX") : (fix.route?.name || "This route");
+  $("fixCovLabel").textContent = `${label}: ${withHours.toLocaleString()} of ${expected.length.toLocaleString()} stops have hours`;
+  $("fixCovPct").textContent = `${pct}%`;
+  $("fixCovBar").max = expected.length;
+  $("fixCovBar").value = withHours;
+  $("fixCovSub").textContent = missing === 0
+    ? "100% of food, lodging & bike stops have hours!"
+    : `${missing.toLocaleString()} food, lodging & bike ${missing === 1 ? "stop still needs" : "stops still need"} hours${callable ? ` (${callable.toLocaleString()} with a phone number to call)` : ""}.`;
+  box.hidden = false;
 }
 
 $("routesDrawer").addEventListener("toggle", () => {
@@ -721,15 +805,18 @@ async function loadFixStops(opts = {}) {
 function renderFix() {
   const sourceStops = activeFixStops();
   if (fix.mode === "route" && !fix.routes.length) {
+    $("fixCoverage").hidden = true;
     $("fixCount").textContent = "";
     $("fixList").innerHTML = "";
     return;
   }
   if (fix.mode === "gpx" && !sourceStops.length) {
+    $("fixCoverage").hidden = true;
     $("fixCount").textContent = "";
     $("fixList").innerHTML = `<li class="dim">Choose a GPX file above to list every stop along it — without uploading your route.</li>`;
     return;
   }
+  renderCoverage(sourceStops);
   const q = activeFixQuery();
   const missing = $("fixMissing").checked;
   const rows = sourceStops.filter((s) => (!missing || (!s.hours && s.category !== "water" && !s.closed)) && (!q || s.name.toLowerCase().includes(q) || (s.notes || "").toLowerCase().includes(q) || (s.phone || "").toLowerCase().includes(q)));
@@ -940,6 +1027,10 @@ $("fixForm").addEventListener("submit", async (ev) => {
     $("fixForm").hidden = true;
     updateLocalGpxDownload();
     renderFix();
+    api("/papi/me").then((m) => {
+      if (m.stats) { currentStats = m.stats; renderImpact(m.stats); }
+      loadLeaderboard();
+    }).catch(() => {});
   } catch (e) {
     $("fxMsg").textContent = "Not sent: " + e.message;
     if (e.body?.suggestion) { $("fxHours").value = e.body.suggestion; fxPreview(); }

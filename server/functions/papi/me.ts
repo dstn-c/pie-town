@@ -2,19 +2,24 @@
 // DELETE /papi/me → delete the account: disconnect Strava, delete their routes (built from
 //                   their Strava/GPX tracks) and sessions. Shared stops stay.
 import { json, type Env } from "../../src/env.ts";
+import { riderStats } from "../../src/gamification.ts";
 import { deleteRouteStatements } from "../../src/owned.ts";
 import { cookie, SESSION_COOKIE, type SessionUser } from "../../src/session.ts";
 import { deauthorize, stravaBase } from "../../src/strava.ts";
 
 export const onRequestGet: PagesFunction<Env, any, { user: SessionUser }> = async ({ env, data, request }) => {
-  const { results } = await env.DB.prepare(`
-    SELECT r.id, r.name, r.race_start, r.race_days, r.current_version, r.changed_since, r.length_mi, r.created_at,
-      (SELECT COUNT(DISTINCT rs.stop_id) FROM route_stops rs WHERE rs.route_id = r.id) AS stops,
-      (SELECT generated_at FROM route_versions v WHERE v.route_id = r.id ORDER BY version DESC LIMIT 1) AS published_at
-    FROM routes r WHERE r.owner_id = ? ORDER BY r.created_at DESC`).bind(data.user.id).all();
+  const [{ results }, stats] = await Promise.all([
+    env.DB.prepare(`
+      SELECT r.id, r.name, r.race_start, r.race_days, r.current_version, r.changed_since, r.length_mi, r.created_at,
+        (SELECT COUNT(DISTINCT rs.stop_id) FROM route_stops rs WHERE rs.route_id = r.id) AS stops,
+        (SELECT generated_at FROM route_versions v WHERE v.route_id = r.id ORDER BY version DESC LIMIT 1) AS published_at
+      FROM routes r WHERE r.owner_id = ? ORDER BY r.created_at DESC`).bind(data.user.id).all(),
+    riderStats(env, data.user.id, data.user.trusted === 1),
+  ]);
   const base = new URL(request.url).origin;
   return json({
-    user: { tag: data.user.tag, provider: data.user.provider },
+    user: { tag: data.user.tag, provider: data.user.provider, trusted: data.user.trusted === 1 },
+    stats,
     routes: results.map((r: any) => ({ ...r, updateUrl: `${base}/${r.id}/latest.json` })),
   });
 };
