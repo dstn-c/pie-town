@@ -8,7 +8,6 @@
 // O(n²) dedupe in build.ts cheap.
 
 import { createReadStream } from "node:fs";
-import { createInterface } from "node:readline";
 import type { LatLon } from "./geo.ts";
 import type { OsmElement } from "./overpass.ts";
 import type { SegmentIndex } from "./route.ts";
@@ -73,6 +72,29 @@ export function featureToElement(f: Feature): OsmElement | null {
     : { type: type as "way" | "relation", id: numId, center: pos, tags };
 }
 
+/**
+ * Streams a GeoJSON Text Sequence (RFC 8142) split strictly on ASCII LF (`\n`).
+ * Avoids `node:readline`, which also splits on Unicode U+2028/U+2029 inside valid JSON strings.
+ */
+export async function* readGeoJsonSeqLines(file: string): AsyncGenerator<string> {
+  let leftover = "";
+  for await (const chunk of createReadStream(file, "utf8")) {
+    const text = leftover + (chunk as string);
+    let start = 0;
+    for (;;) {
+      const nl = text.indexOf("\n", start);
+      if (nl === -1) break;
+      const end = nl > start && text.charCodeAt(nl - 1) === 13 ? nl - 1 : nl;
+      yield text.slice(start, end);
+      start = nl + 1;
+    }
+    leftover = text.slice(start);
+  }
+  if (leftover.length > 0) {
+    yield leftover.endsWith("\r") ? leftover.slice(0, -1) : leftover;
+  }
+}
+
 /** Parses one GeoJSON Text Sequence line (RFC 8142: optional leading RS). */
 export function parseLine(line: string): OsmElement | null {
   const s = line.replace(/^\x1e/, "").trim();
@@ -103,9 +125,8 @@ export async function loadOsmFiles(
       throw new Error(`--osm ${file}: expected a .geojsonseq file from "npm run extract" (osmium export)`);
     }
     const report: OsmFileReport = { file, features: 0, kept: 0 };
-    const lines = createInterface({ input: createReadStream(file, "utf8"), crlfDelay: Infinity });
     let n = 0;
-    for await (const line of lines) {
+    for await (const line of readGeoJsonSeqLines(file)) {
       n++;
       let el: OsmElement | null;
       try {

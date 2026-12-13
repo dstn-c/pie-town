@@ -6,13 +6,11 @@
 // Writes <out>/v2/<cell>.json (stops in one TILE_DEG cell) and <out>/v2/index.json
 // (covered cells and their counts, sources). Re-run after `npm run extract`, then run tiles-upload.bat.
 
-import { createReadStream } from "node:fs";
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join } from "node:path";
-import { createInterface } from "node:readline";
 import { parseArgs } from "node:util";
 import { loadTzLookup } from "./deps.ts";
-import { parseLine } from "./osm-file.ts";
+import { parseLine, readGeoJsonSeqLines } from "./osm-file.ts";
 import { cellOf, cellsInBox, TILE_DEG, TILE_FORMAT, toRecord, type TileIndex, type TileRecord } from "./tiles.ts";
 
 const { values } = parseArgs({
@@ -38,7 +36,7 @@ const byKey = new Map<string, TileRecord>();
 const covered = new Set<string>();
 for (const file of files) {
   let minLat = Infinity, minLon = Infinity, maxLat = -Infinity, maxLon = -Infinity, n = 0, kept = 0;
-  for await (const line of createInterface({ input: createReadStream(file, "utf8"), crlfDelay: Infinity })) {
+  for await (const line of readGeoJsonSeqLines(file)) {
     const el = parseLine(line);
     if (!el) continue;
     n++;
