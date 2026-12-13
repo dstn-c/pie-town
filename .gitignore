@@ -49,4 +49,5 @@ server/public/tiles/
 # Garmin Connect IQ build output
 garmin/bin/
 *.prg
+*.iq
 
