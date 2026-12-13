@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { onRequestGet as leaderboardGet } from "../functions/leaderboard.ts";
 import { onRequestGet as meGet } from "../functions/papi/me.ts";
+import { onRequestGet as sugGet, onRequestPost as sugPost } from "../functions/api/suggestions/index.ts";
 import { leaderboard, riderStats, tierFor } from "../src/gamification.ts";
 import { testDb } from "./d1.ts";
 
@@ -34,7 +35,8 @@ test("leaderboard and riderStats count only applied distinct stops, exclude bloc
       (1, 'strava', 'h1:1', 'Rider A111', '2026-01-01T00:00:00Z', 1, 0),
       (2, 'email',  'e1:2', 'Rider B222', '2026-01-02T00:00:00Z', 0, 0),
       (3, 'email',  'e1:3', 'Rider C333', '2026-01-03T00:00:00Z', 0, 1),
-      (4, 'email',  'e1:4', 'Rider D444', '2026-01-04T00:00:00Z', 0, 0);
+      (4, 'email',  'e1:4', 'Rider D444', '2026-01-04T00:00:00Z', 0, 0),
+      (5, 'system', 'bot',  'Pie Town Bot', '2026-01-01T00:00:00Z', 1, 0);
     INSERT INTO stops (id, name, category, lat, lon, tz, closed, updated_at) VALUES
       ('osm:node/1', 'Stop 1', 'food', 40.0, -105.0, 'America/Denver', 0, '2026-01-01T00:00:00Z'),
       ('osm:node/2', 'Stop 2', 'food', 40.1, -105.0, 'America/Denver', 0, '2026-01-01T00:00:00Z'),
@@ -57,6 +59,9 @@ test("leaderboard and riderStats count only applied distinct stops, exclude bloc
       ('osm:node/5', 2, '{"hours":"24/7"}', 'fp10', 'applied', '2026-02-01T00:00:00Z', '2026-02-01T00:02:00Z'),
       -- Rider C333 (blocked): excluded from leaderboard
       ('osm:node/6', 3, '{"hours":"24/7"}', 'fp11', 'applied', '2026-02-01T00:00:00Z', '2026-02-01T00:02:00Z'),
+      -- System bot: excluded from leaderboard & totals
+      ('osm:node/1', 5, '{"hours":"24/7"}', 'fp13', 'applied', '2026-02-01T00:00:00Z', '2026-02-01T00:02:00Z'),
+      ('osm:node/6', 5, '{"hours":"24/7"}', 'fp14', 'applied', '2026-02-01T00:00:00Z', '2026-02-01T00:02:00Z'),
       -- Rider D444: only pending -> not ranked yet
       ('osm:node/6', 4, '{"notes":"Hi"}', 'fp12', 'pending', '2026-02-06T00:00:00Z', NULL);
   `);
@@ -95,7 +100,8 @@ test("leaderboard and riderStats count only applied distinct stops, exclude bloc
   assert.equal(res.headers.get("cache-control"), "public, max-age=120");
   const body = (await res.json()) as any;
   assert.equal(body.leaders[0].tag, "Rider B222");
-  assert.equal(body.totals.stopsFixed, 6);
+  assert.equal(body.totals.stopsFixed, 5);
+  assert.equal(body.totals.contributors, 2);
 
   const meRes = (await meGet({
     env,
@@ -107,4 +113,54 @@ test("leaderboard and riderStats count only applied distinct stops, exclude bloc
   assert.equal(meBody.stats.rank, 2);
   assert.equal(meBody.stats.stopsFixed, 2);
   assert.equal(meBody.user.trusted, true);
+});
+
+test("suggestions distinguish automated system imports from deleted rider accounts and never block system bot", async () => {
+  const { db, d1 } = testDb();
+  const env = { DB: d1 } as any;
+  db.exec(`
+    INSERT INTO users (id, provider, provider_id, tag, created_at, trusted, blocked) VALUES
+      (4, 'system', 'hours-mcp', 'Pie Town Bot', '2026-01-01T00:00:00Z', 1, 0);
+    INSERT INTO stops (id, name, category, lat, lon, tz, closed, updated_at) VALUES
+      ('osm:node/10', 'Cafe A', 'food', 40.0, -105.0, 'America/Denver', 0, '2026-01-01T00:00:00Z'),
+      ('osm:node/11', 'Cafe B', 'food', 40.1, -105.0, 'America/Denver', 0, '2026-01-01T00:00:00Z');
+    INSERT INTO suggestions (id, stop_id, user_id, fields, fingerprint, status, created_at) VALUES
+      (1, 'osm:node/10', 4, '{"hours":"Mo-Su 07:00-19:00","hours_source":"community_sheet"}', 'fpA', 'pending', '2026-02-01T00:00:00Z'),
+      (2, 'osm:node/11', NULL, '{"hours":"Mo-Su 08:00-18:00","hours_source":"phone_call"}', 'fpB', 'pending', '2026-02-01T00:00:00Z');
+  `);
+
+  const listRes = (await sugGet({ env, request: new Request("https://pietown.bike/api/suggestions?status=pending") } as any)) as Response;
+  const list = ((await listRes.json()) as any).suggestions;
+  assert.equal(list[0].user_provider, "system");
+  assert.equal(list[0].user_name, "Pie Town Bot");
+  assert.equal(list[1].user_provider, null);
+  assert.equal(list[1].user_id, null);
+
+  // Approving system suggestion attributes it to automated website import, and ignores block/trust flags
+  await sugPost({
+    env,
+    data: { user: "mod@example.com" },
+    request: new Request("https://pietown.bike/api/suggestions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: 1, action: "approve", block: true }),
+    }),
+  } as any);
+  const botRow = db.prepare("SELECT blocked FROM users WHERE id = 4").get() as { blocked: number };
+  assert.equal(botRow.blocked, 0);
+  const stopA = db.prepare("SELECT updated_by FROM stops WHERE id = 'osm:node/10'").get() as { updated_by: string };
+  assert.match(stopA.updated_by, /from automated website import/);
+
+  // Approving deleted-rider suggestion attributes it to deleted rider account
+  await sugPost({
+    env,
+    data: { user: "mod@example.com" },
+    request: new Request("https://pietown.bike/api/suggestions", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ id: 2, action: "approve" }),
+    }),
+  } as any);
+  const stopB = db.prepare("SELECT updated_by FROM stops WHERE id = 'osm:node/11'").get() as { updated_by: string };
+  assert.match(stopB.updated_by, /suggested by a deleted rider account/);
 });

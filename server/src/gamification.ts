@@ -90,7 +90,7 @@ export async function riderStats(env: Env, userId: number, trusted: boolean): Pr
                MIN(COALESCE(g.decided_at, g.created_at)) AS first_at
         FROM suggestions g
         JOIN users u ON u.id = g.user_id
-        WHERE g.status = 'applied' AND u.blocked = 0 AND u.tag IS NOT NULL
+        WHERE g.status = 'applied' AND u.blocked = 0 AND u.provider != 'system' AND u.tag IS NOT NULL
         GROUP BY g.user_id
       ),
       me AS (
@@ -134,18 +134,19 @@ export async function leaderboard(env: Env, limit = 15): Promise<LeaderboardResp
              MIN(COALESCE(g.decided_at, g.created_at)) AS first_at
       FROM suggestions g
       JOIN users u ON u.id = g.user_id
-      WHERE g.status = 'applied' AND u.blocked = 0 AND u.tag IS NOT NULL
+      WHERE g.status = 'applied' AND u.blocked = 0 AND u.provider != 'system' AND u.tag IS NOT NULL
       GROUP BY g.user_id
       ORDER BY stops_fixed DESC, applied_fixes DESC, first_at ASC
       LIMIT ?
     `).bind(cap).all<{ tag: string; trusted: number; stops_fixed: number; applied_fixes: number }>(),
     env.DB.prepare(`
       SELECT
-        COUNT(DISTINCT stop_id) AS stops_fixed,
+        COUNT(DISTINCT g.stop_id) AS stops_fixed,
         COUNT(*) AS applied_fixes,
-        COUNT(DISTINCT user_id) AS contributors
-      FROM suggestions
-      WHERE status = 'applied'
+        COUNT(DISTINCT g.user_id) AS contributors
+      FROM suggestions g
+      JOIN users u ON u.id = g.user_id
+      WHERE g.status = 'applied' AND u.blocked = 0 AND u.provider != 'system'
     `).first<{ stops_fixed: number | null; applied_fixes: number | null; contributors: number | null }>(),
   ]);
 

@@ -106,11 +106,14 @@ export async function decide(env: Env, id: number, action: "approve" | "reject",
   }
   const stop = await env.DB.prepare("SELECT * FROM stops WHERE id = ?").bind(s.stop_id).first<StopRow>();
   if (!stop) return { error: "That stop no longer exists", status: 404 };
-  const user = s.user_id ? await env.DB.prepare("SELECT id, tag FROM users WHERE id = ?").bind(s.user_id).first<{ id: number; tag: string | null }>() : null;
+  const user = s.user_id ? await env.DB.prepare("SELECT id, tag, provider FROM users WHERE id = ?").bind(s.user_id).first<{ id: number; tag: string | null; provider: string }>() : null;
   const next = JSON.parse(s.fields) as EditFields;
   const hold = await holdFor(env, stop.id);
   if (hold && !isSafetyEdit(next)) return { error: `Held: ${holdMessage(hold)} Only closures can be applied during the race.`, status: 409 };
-  const applied = await applyEdit(env, stop, next, `${by}, suggested by ${user ? riderLabel(user) : "a deleted account"}`, { suggestionId: id });
+  const origin = user
+    ? (user.provider === "system" ? "from automated website import" : `suggested by ${riderLabel(user)}`)
+    : "suggested by a deleted rider account";
+  const applied = await applyEdit(env, stop, next, `${by}, ${origin}`, { suggestionId: id });
   // Other riders' pending suggestions with the same content are settled too.
   await env.DB.prepare(`UPDATE suggestions SET status = 'applied', decided_at = ?, decided_by = ? WHERE id = ? OR (stop_id = ? AND status = 'pending' AND fingerprint = (SELECT fingerprint FROM suggestions WHERE id = ?))`)
     .bind(at, by, id, s.stop_id, id).run();

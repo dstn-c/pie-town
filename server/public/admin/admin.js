@@ -262,16 +262,22 @@ async function loadSuggestions() {
     const diff = Object.keys(f).filter((k) => ["hours", "notes", "phone", "closed"].includes(k))
       .map((k) => `${FIELD_LABEL[k]}: <del>${esc(show(k, g[k]))}</del> → <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
     const how = f.hours_source ? ` · ${f.hours_source === "phone_call" ? "called them" : "was there"}` : "";
-    const who = g.user_name ? `${esc(g.user_name)} (#${g.user_id}) · ${g.user_applied} applied, ${g.user_rejected} rejected${g.trusted ? " · trusted" : ""}` : "deleted account";
+    const isBot = g.user_provider === "system";
+    const isHuman = Boolean(g.user_id && g.user_name && !isBot);
+    const who = isBot
+      ? `Automated website import (${esc(g.user_name || "Pie Town Bot")})`
+      : isHuman
+        ? `${esc(g.user_name)} (#${g.user_id}) · ${g.user_applied} applied, ${g.user_rejected} rejected${g.trusted ? " · trusted" : ""}`
+        : "deleted rider account";
     return `<li data-id="${g.id}">
       <div><b>${esc(g.stop_name)}</b> <span class="dim">${esc(g.category)} · ${esc(g.routes || "")}</span></div>
       <div class="diff">${diff}</div>
       <div class="dim">${who}${how} · ${new Date(g.created_at).toLocaleString()}${g.comment ? ` · “${esc(g.comment)}”` : ""}</div>
       <div class="row">
         <button class="primary" data-act="approve">Approve</button>
-        <button class="ghost" data-act="approve" data-trust="1">Approve + trust rider</button>
+        ${isHuman ? `<button class="ghost" data-act="approve" data-trust="1">Approve + trust rider</button>` : ""}
         <button class="ghost" data-act="reject">Reject</button>
-        <button class="ghost" data-act="reject" data-block="1">Reject + block rider</button>
+        ${isHuman ? `<button class="ghost" data-act="reject" data-block="1">Reject + block rider</button>` : ""}
       </div></li>`;
   }).join("") : `<li class="dim">Nothing waiting.</li>`;
 }
@@ -282,9 +288,12 @@ async function loadAuto() {
     const f = JSON.parse(g.fields);
     const diff = Object.keys(f).filter((k) => ["hours", "notes", "phone", "closed"].includes(k)).map((k) => `${FIELD_LABEL[k]}: <ins>${esc(show(k, f[k]))}</ins>`).join("\n");
     const how = g.decided_by === "agreement" ? "two riders agreed" : "trusted rider";
+    const who = g.user_provider === "system"
+      ? `Automated website import (${esc(g.user_name || "Pie Town Bot")})`
+      : `${esc(g.user_name || "deleted rider account")}${g.user_id ? ` (#${g.user_id})` : ""}`;
     return `<li><div><b>${esc(g.stop_name)}</b> <span class="dim">${esc(g.category)} · ${esc(g.routes || "")}</span></div>
       <div class="diff">${diff}</div>
-      <div class="dim">${esc(g.user_name || "deleted account")}${g.user_id ? ` (#${g.user_id})` : ""} · ${how} · ${new Date(g.created_at).toLocaleString()}</div></li>`;
+      <div class="dim">${who} · ${how} · ${new Date(g.created_at).toLocaleString()}</div></li>`;
   }).join("") : `<li class="dim">None.</li>`;
 }
 $("sugBtn").addEventListener("click", async () => {

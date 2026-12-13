@@ -12,7 +12,7 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
   const { results } = await env.DB.prepare(`
     SELECT g.id, g.stop_id, g.fields, g.comment, g.status, g.created_at, g.decided_by,
       s.name AS stop_name, s.category, s.hours, s.notes, s.phone, s.closed, s.tz,
-      u.id AS user_id, u.tag AS user_name, u.trusted, u.blocked,
+      u.id AS user_id, u.tag AS user_name, u.provider AS user_provider, u.trusted, u.blocked,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'applied') AS user_applied,
       (SELECT COUNT(*) FROM suggestions x WHERE x.user_id = g.user_id AND x.status = 'rejected') AS user_rejected,
       (SELECT GROUP_CONCAT(DISTINCT rs.route_id) FROM route_stops rs WHERE rs.stop_id = g.stop_id) AS routes
@@ -25,9 +25,11 @@ export const onRequestGet: PagesFunction<Env> = async ({ env, request }) => {
 export const onRequestPost: PagesFunction<Env, any, { user: string }> = async ({ env, data, request }) => {
   const b = (await request.json().catch(() => null)) as { id?: number; action?: string; trust?: boolean; block?: boolean } | null;
   if (!b || !Number.isInteger(b.id) || (b.action !== "approve" && b.action !== "reject")) return problem(400, "id and action (approve | reject) are required");
-  const s = await env.DB.prepare("SELECT user_id FROM suggestions WHERE id = ?").bind(b.id).first<{ user_id: number | null }>();
+  const s = await env.DB.prepare(
+    "SELECT g.user_id, u.provider AS user_provider FROM suggestions g LEFT JOIN users u ON u.id = g.user_id WHERE g.id = ?",
+  ).bind(b.id).first<{ user_id: number | null; user_provider: string | null }>();
   const r = await decide(env, b.id!, b.action, `moderator ${data.user}`);
-  if (s?.user_id && (b.trust || b.block)) {
+  if (s?.user_id && s.user_provider !== "system" && (b.trust || b.block)) {
     if (b.trust) await env.DB.prepare("UPDATE users SET trusted = 1 WHERE id = ?").bind(s.user_id).run();
     if (b.block) {
       const at = new Date().toISOString();
