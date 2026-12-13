@@ -24,8 +24,8 @@ class PieTownBg extends System.ServiceDelegate {
             var latVal = readStoredFloat("lastLat");
             var lonVal = readStoredFloat("lastLon");
             if (latVal == null || lonVal == null
-                || latVal < -90.0f || latVal > 90.0f
-                || lonVal < -180.0f || lonVal > 180.0f
+                || latVal <= -89.9f || latVal >= 89.9f
+                || lonVal <= -179.9f || lonVal >= 179.9f
                 || (latVal == 0.0f && lonVal == 0.0f)) {
                 Background.exit("ERR|NO_GPS");
                 return;
@@ -71,8 +71,8 @@ class PieTownBg extends System.ServiceDelegate {
             var rLat = readStoredFloat("lastLat");
             var rLon = readStoredFloat("lastLon");
             if (rLat != null && rLon != null
-                && rLat >= -90.0f && rLat <= 90.0f
-                && rLon >= -180.0f && rLon <= 180.0f
+                && rLat > -89.9f && rLat < 89.9f
+                && rLon > -179.9f && rLon < 179.9f
                 && !(rLat == 0.0f && rLon == 0.0f)) {
                 url = url + "&lat=" + rLat.format("%.2f") + "&lon=" + rLon.format("%.2f");
             }

@@ -27,9 +27,9 @@ class PieTownApp extends Application.AppBase {
 
     (:typecheck(disableBackgroundCheck))
     public function getInitialView() as [Views] or [Views, InputDelegates] {
-        scheduleSync();
         var view = new PieTownView();
         _view = view;
+        scheduleSync();
         return [view];
     }
 

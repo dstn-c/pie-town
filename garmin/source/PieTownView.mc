@@ -5,6 +5,7 @@ import Toybox.Application.Storage;
 import Toybox.Graphics;
 import Toybox.Lang;
 import Toybox.Math;
+import Toybox.Position;
 import Toybox.System;
 import Toybox.Time;
 import Toybox.WatchUi;
@@ -98,7 +99,15 @@ class PieTownView extends WatchUi.DataField {
         }
 
         // Always track live GPS position in both auto-nearby and named-route modes.
+        // Fall back to activity startLocation or system last-known GPS (Position.getInfo)
+        // when indoors or before a fresh satellite lock arrives.
         var loc = info.currentLocation;
+        if (loc == null && info has :startLocation) {
+            loc = info.startLocation;
+        }
+        if (loc == null && !_hasGpsPos) {
+            loc = readSystemPosition();
+        }
         if (loc != null) {
             var deg = loc.toDegrees();
             if (deg.size() >= 2) {
@@ -575,7 +584,35 @@ class PieTownView extends WatchUi.DataField {
             _hasSavedPos = true;
             _lastSavedLat = latVal;
             _lastSavedLon = lonVal;
+            return;
         }
+        var sysLoc = readSystemPosition();
+        if (sysLoc != null) {
+            var deg = sysLoc.toDegrees();
+            if (deg.size() >= 2) {
+                var sLat = deg[0].toFloat();
+                var sLon = deg[1].toFloat();
+                if (isValidLatLon(sLat, sLon)) {
+                    _lat = sLat;
+                    _lon = sLon;
+                    _hasGpsPos = true;
+                    persistGpsPosition();
+                }
+            }
+        }
+    }
+
+    //! Read last-known or live GPS location from Toybox.Position (works indoors on Edge devices).
+    private function readSystemPosition() as Position.Location? {
+        try {
+            var posInfo = Position.getInfo();
+            if (posInfo != null && posInfo.position != null
+                && posInfo.accuracy != Position.QUALITY_NOT_AVAILABLE) {
+                return posInfo.position;
+            }
+        } catch (ex) {
+        }
+        return null;
     }
 
     private function reloadFromStorage() as Void {
@@ -727,8 +764,8 @@ class PieTownView extends WatchUi.DataField {
     }
 
     private function isValidLatLon(lat as Float, lon as Float) as Boolean {
-        return lat >= -90.0f && lat <= 90.0f
-            && lon >= -180.0f && lon <= 180.0f
+        return lat > -89.9f && lat < 89.9f
+            && lon > -179.9f && lon < 179.9f
             && !(lat == 0.0f && lon == 0.0f);
     }
 
