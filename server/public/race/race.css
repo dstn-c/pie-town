@@ -23,6 +23,9 @@
 .course-map .grid-label { fill:var(--ink-muted); font-family:var(--font-mono); font-size:10px; opacity:.8; }
 .course-map .scale-line { stroke:var(--ink-muted); stroke-width:1.5; }
 .course-map .scale-label { fill:var(--ink-muted); font-family:var(--font-mono); font-size:10px; }
+.course-map .compass-bg { fill:var(--surface); stroke:var(--line); stroke-width:1; opacity:.92; }
+.course-map .compass-arrow { fill:var(--ink); }
+.course-map .compass-label { fill:var(--ink); font-family:var(--font-mono); font-size:9.5px; font-weight:700; text-anchor:middle; }
 .course-map .track-remaining { fill:none; stroke:var(--control); stroke-width:2.5; stroke-linecap:round; stroke-linejoin:round; stroke-dasharray:5 4; opacity:.85; }
 .course-map .track-ridden { fill:none; stroke:var(--trail); stroke-width:3.5; stroke-linecap:round; stroke-linejoin:round; }
 .course-map .track-hit { fill:none; stroke:transparent; stroke-width:22; stroke-linecap:round; stroke-linejoin:round; }
@@ -43,9 +46,19 @@
 .map-hint .jump-btn { border:1px solid var(--line); background:var(--sunken); color:var(--ink); font:inherit; font-size:.8rem; font-weight:600; padding:.15rem .55rem; border-radius:var(--radius-pill); cursor:pointer; }
 .map-hint .jump-btn:hover { border-color:var(--crust); color:var(--crust); }
 
-/* Mileage slider */
+/* Mileage slider & left-to-right stop density ribbon */
 .mile-slider-wrap { margin:.75rem 0 1rem; padding:.75rem .9rem; border:1px solid var(--line); border-radius:var(--radius-md); background:var(--sunken); }
 .mile-slider-head { display:flex; justify-content:space-between; align-items:baseline; gap:.5rem; margin-bottom:.4rem; flex-wrap:wrap; }
+.stop-ribbon { display:block; width:100%; height:34px; margin:.15rem 0 .25rem; border-radius:var(--radius-sm); background:var(--surface); border:1px solid var(--line); cursor:ew-resize; touch-action:none; user-select:none; }
+.stop-ribbon .ribbon-base { fill:none; stroke:var(--line); stroke-width:1; }
+.stop-ribbon .ribbon-gap { fill:var(--tight-soft); opacity:.85; }
+.stop-ribbon .ribbon-bar { rx:1; }
+.stop-ribbon .ribbon-bar.open { fill:var(--open); }
+.stop-ribbon .ribbon-bar.closed { fill:var(--closed); }
+.stop-ribbon .ribbon-bar.unknown { fill:var(--unknown); }
+.stop-ribbon .ribbon-bar.passed { opacity:.32; }
+.stop-ribbon .ribbon-cursor { stroke:var(--crust); stroke-width:2.5; }
+.stop-ribbon .ribbon-cursor-cap { fill:var(--crust); }
 .mile-slider { width:100%; margin:.2rem 0; height:1.6rem; accent-color:var(--crust); cursor:pointer; }
 .mile-ticks { display:flex; justify-content:space-between; font-size:.76rem; margin-top:.1rem; }
 

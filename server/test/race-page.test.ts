@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 // @ts-ignore: plain JS module served to browsers
-import { ahead, boundsAroundRider, buildCourseLine, createProjection, gaps, geoBounds, nearestMileOnCourse, positionAtMile, sections, splitCourseAtMile, statusAt } from "../public/race/race-core.js";
+import { ahead, boundsAroundRider, buildCourseLine, createProjection, gaps, geoBounds, nearestMileOnCourse, positionAtMile, ribbonBins, sections, splitCourseAtMile, statusAt } from "../public/race/race-core.js";
 
 const file = {
   hoursWindow: [1000, 10_000],
@@ -74,4 +74,21 @@ test("createProjection, nearestMileOnCourse, and boundsAroundRider support dragg
   const rows = ahead(file, 15, 1000, 10, 5);
   const zoomed = boundsAroundRider(line, 15, rows);
   assert.ok(zoomed && zoomed.minLat < 40.0 && zoomed.maxLat > 40.5);
+});
+
+test("ribbonBins buckets stops left-to-right with open/closed/unknown status and passed flag", () => {
+  const bins = ribbonBins(file, 20, 1000, 10, 50, new Set(["food", "water"]), 10);
+  assert.equal(bins.length, 10);
+  // Mile 10 is bin 2 (behind rider at mile 20 -> passed=true, state at now=1000 is closed)
+  assert.equal(bins[2].total, 1);
+  assert.equal(bins[2].passed, true);
+  assert.equal(bins[2].state, "closed");
+  // Mile 30 is bin 6 (ahead -> passed=false, spring has unknown hours)
+  assert.equal(bins[6].total, 1);
+  assert.equal(bins[6].passed, false);
+  assert.equal(bins[6].state, "unknown");
+  // Mile 50 is clamped into last bin 9 (ahead -> open)
+  assert.equal(bins[9].total, 1);
+  assert.equal(bins[9].passed, false);
+  assert.equal(bins[9].state, "open");
 });

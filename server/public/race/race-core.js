@@ -262,3 +262,43 @@ export function nearestMileOnCourse(projectedPoints, x, y) {
   }
   return bestMile;
 }
+
+/**
+ * Buckets visible stops left-to-right across `[0, lastMile]` into `bins` columns for the
+ * horizontal stop-density ribbon above the mileage slider. Each bin records count, whether it's
+ * behind the rider (`passed`), and its dominant status (`open` > `unknown` > `closed`).
+ */
+export function ribbonBins(file, mile, now, mph, lastMile, categories = null, bins = 120) {
+  const total = Math.max(1, Number(lastMile) || 1);
+  const count = Math.max(10, Math.min(300, Math.floor(bins)));
+  const out = Array.from({ length: count }, (_, i) => ({
+    index: i,
+    fromMile: (i / count) * total,
+    toMile: ((i + 1) / count) * total,
+    open: 0,
+    closed: 0,
+    unknown: 0,
+    total: 0,
+    passed: ((i + 0.5) / count) * total < mile,
+    state: "empty",
+  }));
+
+  for (const p of file?.pois || []) {
+    if (!Number.isFinite(p?.routeMile)) continue;
+    if (categories && !categories.has(p.category)) continue;
+    const idx = Math.max(0, Math.min(count - 1, Math.floor((p.routeMile / total) * count)));
+    const b = out[idx];
+    const eta = p.routeMile >= mile ? Math.round(now + minutesBetween(mile, p.routeMile, mph)) : now;
+    const { state } = statusAt(p, file.hoursWindow, eta);
+    b[state]++;
+    b.total++;
+  }
+
+  for (const b of out) {
+    if (b.total === 0) b.state = "empty";
+    else if (b.open > 0) b.state = "open";
+    else if (b.unknown > 0) b.state = "unknown";
+    else b.state = "closed";
+  }
+  return out;
+}

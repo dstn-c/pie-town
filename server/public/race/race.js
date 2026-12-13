@@ -10,6 +10,7 @@ import {
   minutesBetween,
   nearestMileOnCourse,
   positionAtMile,
+  ribbonBins,
   sections,
   splitCourseAtMile,
   statusAt,
@@ -121,6 +122,7 @@ function showRace(route) {
     $("mapWrap").hidden = false;
     setupMapInteractions();
   }
+  setupRibbonInteractions();
 
   renderAllLive();
   renderGaps();
@@ -166,6 +168,7 @@ function renderAllLive() {
   const pct = lastMile > 0 ? Math.min(100, Math.round((state.mile / lastMile) * 100)) : 0;
   $("wMileReadout").textContent = `Mile ${fmtMileNum(state.mile)} of ${Math.round(lastMile).toLocaleString()} · ${pct}%`;
   renderAheadList(rows, state.mile);
+  renderStopRibbon(state);
   if (!$("mapWrap").hidden) {
     renderMap(state, rows);
   }
@@ -406,7 +409,14 @@ function renderMap(state, aheadRows) {
     frag.appendChild(el("text", { class: "rider-tag-text", x: (bx + 7).toFixed(1), y: (by + 13.5).toFixed(1) }, badgeText));
   }
 
-  // 6. Dynamic mile scale bar (bottom-right)
+  // 6. North-up compass badge (top-right)
+  const cx = MAP_W - 24;
+  const cy = 26;
+  frag.appendChild(el("circle", { class: "compass-bg", cx, cy, r: 15 }));
+  frag.appendChild(el("path", { class: "compass-arrow", d: `M${cx} ${cy - 11} L${cx - 4} ${cy - 2} L${cx} ${cy - 4.5} L${cx + 4} ${cy - 2} Z` }));
+  frag.appendChild(el("text", { class: "compass-label", x: cx, y: cy + 9 }, "N"));
+
+  // 7. Dynamic mile scale bar (bottom-right)
   const scaleMi = niceScaleMiles(proj.milesPerPx);
   const scalePx = Math.max(24, Math.min(140, scaleMi / proj.milesPerPx));
   const sx2 = MAP_W - 14;
@@ -417,6 +427,87 @@ function renderMap(state, aheadRows) {
 
   svg.replaceChildren(frag);
   renderMapHint(selectedInfo, aheadRows, state.mile);
+}
+
+function setupRibbonInteractions() {
+  const ribbon = $("stopRibbon");
+  if (!ribbon) return;
+  let draggingRibbon = false;
+  const setFromClientX = (clientX) => {
+    const rect = ribbon.getBoundingClientRect();
+    if (!rect.width) return;
+    const frac = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+    const step = lastMile > 500 ? 1 : 0.5;
+    const snapped = Math.round((frac * lastMile) / step) * step;
+    selectedStopId = null;
+    setMile(snapped);
+  };
+  ribbon.addEventListener("pointerdown", (e) => {
+    draggingRibbon = true;
+    ribbon.setPointerCapture?.(e.pointerId);
+    setFromClientX(e.clientX);
+  });
+  ribbon.addEventListener("pointermove", (e) => {
+    if (!draggingRibbon) return;
+    setFromClientX(e.clientX);
+  });
+  const end = (e) => {
+    if (!draggingRibbon) return;
+    draggingRibbon = false;
+    try { ribbon.releasePointerCapture?.(e.pointerId); } catch {}
+  };
+  ribbon.addEventListener("pointerup", end);
+  ribbon.addEventListener("pointercancel", end);
+}
+
+function renderStopRibbon(state) {
+  const ribbon = $("stopRibbon");
+  if (!ribbon || !file || lastMile <= 0) return;
+  const W = 720;
+  const H = 34;
+  const bins = ribbonBins(file, state.mile, state.now, state.mph, lastMile, state.cats, 144);
+  const maxBin = Math.max(1, ...bins.map((b) => b.total));
+  const frag = document.createDocumentFragment();
+
+  // Highlight longest food/water gap subtly along the ribbon
+  const topFoodGap = state.cats.has("food") ? gaps(file, "food", 1)[0] : null;
+  if (topFoodGap && topFoodGap.miles >= Math.max(15, lastMile * 0.05)) {
+    const gx1 = (topFoodGap.from / lastMile) * W;
+    const gx2 = (topFoodGap.to / lastMile) * W;
+    const gapRect = el("rect", { class: "ribbon-gap", x: gx1.toFixed(1), y: 1, width: Math.max(2, gx2 - gx1).toFixed(1), height: H - 2 });
+    gapRect.appendChild(el("title", {}, `Longest food gap: ${mi(topFoodGap.miles)} (mi ${Math.round(topFoodGap.from)}–${Math.round(topFoodGap.to)})`));
+    frag.appendChild(gapRect);
+  }
+
+  // Baseline
+  frag.appendChild(el("line", { class: "ribbon-base", x1: 0, y1: H - 4, x2: W, y2: H - 4 }));
+
+  // Stop density bars left-to-right (Start -> Finish)
+  const bw = W / bins.length;
+  for (const b of bins) {
+    if (b.total === 0) continue;
+    const norm = Math.sqrt(b.total / maxBin);
+    const bh = Math.max(5, Math.round(norm * (H - 8)));
+    const bx = b.index * bw + 0.5;
+    const rect = el("rect", {
+      class: `ribbon-bar ${b.state}${b.passed ? " passed" : ""}`,
+      x: bx.toFixed(1),
+      y: (H - 4 - bh).toFixed(1),
+      width: Math.max(1.5, bw - 1).toFixed(1),
+      height: bh,
+    });
+    rect.appendChild(
+      el("title", {}, `mi ${Math.round(b.fromMile)}–${Math.round(b.toMile)}: ${b.total} stop${b.total === 1 ? "" : "s"} (${b.open} open, ${b.closed} closed, ${b.unknown} ?)`),
+    );
+    frag.appendChild(rect);
+  }
+
+  // Rider cursor marker
+  const rx = Math.max(2, Math.min(W - 2, (state.mile / lastMile) * W));
+  frag.appendChild(el("line", { class: "ribbon-cursor", x1: rx.toFixed(1), y1: 0, x2: rx.toFixed(1), y2: H }));
+  frag.appendChild(el("polygon", { class: "ribbon-cursor-cap", points: `${(rx - 4.5).toFixed(1)},0 ${(rx + 4.5).toFixed(1)},0 ${rx.toFixed(1)},6` }));
+
+  ribbon.replaceChildren(frag);
 }
 
 function renderMapHint(selectedInfo, aheadRows, mile) {
