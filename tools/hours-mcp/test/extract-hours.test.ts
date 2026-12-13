@@ -166,6 +166,21 @@ describe("extractHoursFromHtml — text hour blocks", () => {
     assert.equal(res.candidates.length, 1);
   });
 
+  it("rejects quoted customer reviews / comment-only strings masquerading as openingHours", () => {
+    const html = `
+      <script type="application/ld+json">
+        {
+          "@type": "Restaurant",
+          "name": "Grotto Wood-Fired Grill",
+          "openingHours": "\\"Easily the best dining experience in eureka springs! We&#x27;ll be back!\\""
+        }
+      </script>
+    `;
+    const res = extractHoursFromHtml(html);
+    assert.equal(res.best, null);
+    assert.equal(res.candidates.length, 0);
+  });
+
   it("rejects non-http(s) URLs such as tel: links in fetchAndExtractHours", async () => {
     await assert.rejects(
       () => fetchAndExtractHours("tel:+15755551234"),

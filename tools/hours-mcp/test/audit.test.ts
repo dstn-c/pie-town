@@ -64,6 +64,15 @@ describe("parseGpxDescHours", () => {
       "Mo-Fr 09:00-18:30; Sa 09:00-18:00",
     );
   });
+
+  it("flags quoted customer reviews / comment-only hours with no_concrete_hours", () => {
+    const a = detectHoursAnomalies({
+      stopId: "osm:node/999",
+      category: "food",
+      hours: '"Easily the best dining experience in eureka springs!"',
+    });
+    assert.ok(a.some((x) => x.code === "no_concrete_hours"));
+  });
 });
 
 describe("auditHoursBatch with GPX cross-check", () => {

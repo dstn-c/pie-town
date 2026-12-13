@@ -537,7 +537,13 @@ export function extractHoursFromHtml(
 
   for (const item of rawCandidates) {
     const checked = checkHours(item.candidate, where);
-    if (checked.error === null && checked.normalized) {
+    const isConcreteSchedule =
+      checked.error === null &&
+      checked.normalized !== null &&
+      /(?:24\/7|\d{1,2}:\d{2})/.test(checked.normalized) &&
+      !/"/.test(checked.normalized) &&
+      !/&[#a-z0-9]+;/i.test(checked.normalized);
+    if (isConcreteSchedule && checked.normalized) {
       const confidence: Confidence =
         item.warnings.length > 0 ? "low" : item.baseConfidence;
       const entry: ExtractedCandidate = {

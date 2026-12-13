@@ -8,6 +8,7 @@ import {
 } from "./sampler.ts";
 
 export type AnomalyCode =
+  | "no_concrete_hours"
   | "single_day_schedule"
   | "short_window_happy_hour"
   | "evening_only_inversion"
@@ -141,7 +142,18 @@ export function detectHoursAnomalies(opts: {
   if (!hours || hours === "24/7") return [];
 
   const spans = parseOsmRuleSpans(hours);
-  if (spans.length === 0) return [];
+  if (spans.length === 0) {
+    // Allow valid seasonal schedules like "May-Oct Mo-Su 11:00-16:00", but reject comment-only prose.
+    if (!/\d{1,2}:\d{2}/.test(hours) || /"/.test(hours) || /&[#a-z0-9]+;/i.test(hours)) {
+      return [
+        {
+          code: "no_concrete_hours",
+          message: `No concrete opening time schedule (${hours.slice(0, 80)}); likely quoted review or comment-only text`,
+        },
+      ];
+    }
+    return [];
+  }
 
   const anomalies: HoursAnomaly[] = [];
   const coveredDays = new Set<OsmDay>();
